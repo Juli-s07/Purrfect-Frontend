@@ -8,6 +8,8 @@ const AUTH_PATHS = {
   login: "/login/",
   refresh: "/login/refresh/",
   logout: "/logout/",
+  verify: "/verify-email/",
+  resend: "/resend-code/",
 };
 
 const STATUS_LABELS = {
@@ -470,7 +472,8 @@ function showServerErrors(form, err) {
     return;
   }
 
-  const data = err.data;
+  // Бекенд загортає помилки валідації у {message, errors: {...}}
+  const data = err.data?.errors ?? err.data;
   let shownAny = false;
   if (data && typeof data === "object") {
     for (const [key, value] of Object.entries(data)) {
@@ -590,6 +593,113 @@ async function openProfile() {
   }
 }
 
+// ---------- Підтвердження пошти ----------
+
+// Дані для автоматичного входу після підтвердження (лише в пам'яті сторінки)
+let pendingSignup = null;
+let resendTimer = null;
+
+// Відлік на кнопці «Send code again»
+function startResendCooldown(seconds = 60) {
+  const btn = $("resend-code");
+  let left = seconds;
+  clearInterval(resendTimer);
+  btn.disabled = true;
+  btn.textContent = `Send code again (${left}s)`;
+  resendTimer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(resendTimer);
+      btn.disabled = false;
+      btn.textContent = "Send code again";
+    } else {
+      btn.textContent = `Send code again (${left}s)`;
+    }
+  }, 1000);
+}
+
+function openVerifyDialog() {
+  const form = $("verify-form");
+  clearFormErrors(form);
+  form.reset();
+  $("verify-hint").textContent = `We sent a 6-digit code to ${pendingSignup.email}. It is valid for 10 minutes.`;
+  startResendCooldown(60);
+  $("verify-dialog").showModal();
+  form.elements.code.focus();
+}
+
+// У полі коду дозволяємо лише цифри
+$("verify-form").elements.code.addEventListener("input", (e) => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+});
+
+$("verify-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  clearFormErrors(form);
+
+  if (!pendingSignup) {
+    form.querySelector(".form-error").textContent = "Session lost. Please register again.";
+    return;
+  }
+
+  const code = form.elements.code.value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    showFieldError(form, "code", "Enter the 6-digit code.");
+    return;
+  }
+
+  setBusy(form, true);
+  try {
+    await request(AUTH_PATHS.verify, {
+      method: "POST",
+      body: { email: pendingSignup.email, code },
+      auth: false,
+      base: AUTH_URL,
+    });
+    // Пошту підтверджено: входимо
+    await doLogin(pendingSignup.username, pendingSignup.password);
+    pendingSignup = null;
+    form.reset();
+    $("verify-dialog").close();
+    runPendingAction();
+  } catch (err) {
+    showServerErrors(form, err);
+  } finally {
+    setBusy(form, false);
+  }
+});
+
+$("resend-code").addEventListener("click", async () => {
+  const form = $("verify-form");
+  clearFormErrors(form);
+  const info = form.querySelector(".form-error");
+  if (!pendingSignup) {
+    info.textContent = "Session lost. Please register again.";
+    return;
+  }
+  try {
+    await request(AUTH_PATHS.resend, {
+      method: "POST",
+      body: { email: pendingSignup.email },
+      auth: false,
+      base: AUTH_URL,
+    });
+    info.textContent = "A new code was sent. Check your email (and the Spam folder).";
+    startResendCooldown(60);
+  } catch (err) {
+    if (err.status === 429) {
+      info.textContent = "Please wait a minute before requesting a new code.";
+      startResendCooldown(60);
+    } else {
+      showServerErrors(form, err);
+    }
+  }
+});
+
+// Закрили вікно підтвердження: зупиняємо відлік
+$("verify-dialog").addEventListener("close", () => clearInterval(resendTimer));
+
 $("register-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target;
@@ -614,11 +724,11 @@ $("register-form").addEventListener("submit", async (e) => {
   setBusy(form, true);
   try {
     await request(AUTH_PATHS.register, { method: "POST", body, auth: false, base: AUTH_URL });
-    // Після успішної реєстрації одразу входимо
-    await doLogin(body.username, body.password);
+    // Акаунт ще неактивний: спершу підтверджуємо пошту кодом
+    pendingSignup = { username: body.username, password: body.password, email: body.email };
     form.reset();
     $("register-dialog").close();
-    runPendingAction();
+    openVerifyDialog();
   } catch (err) {
     showServerErrors(form, err);
   } finally {
