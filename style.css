@@ -227,7 +227,7 @@ dialog .card img { height: 140px; }
 .link-btn { font: inherit; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
 
 /* Родоводи */
-.pedigree { display: grid; gap: .75rem; overflow-x: auto; padding-bottom: .5rem; }
+.pedigree { display: grid; gap: .75rem; overflow-x: auto; padding: .25rem .25rem .9rem; margin: -.25rem -.25rem 0; }
 .pedigree .pedigree-node { margin-bottom: .25rem; }
 
 /* Відтінки за статтю: дівчата червонуваті, хлопці блакитні */
@@ -333,3 +333,18 @@ dialog .card img { height: 140px; }
   width: fit-content; margin-bottom: .5rem;
 }
 .dialog-actions .btn { box-shadow: 0 2px 8px rgba(45, 37, 64, .18); }
+
+/* Головна (відкрита) картка родоводу не клікабельна: вона вже показує цього кота.
+   Селектор .pedigree > .pedigree-node працює і без класу .pedigree-root */
+.pedigree > .pedigree-node,
+.pedigree-root { cursor: default; }
+.pedigree > .pedigree-node:hover,
+.pedigree-root:hover { transform: none; box-shadow: var(--shadow); }
+.pedigree > .pedigree-node.sex-male:hover,
+.pedigree-root.sex-male:hover { border-color: #7ab0e8; }
+.pedigree > .pedigree-node.sex-female:hover,
+.pedigree-root.sex-female:hover { border-color: #e8a0a6; }
+.pedigree > .pedigree-node:focus,
+.pedigree > .pedigree-node:focus-visible,
+.pedigree-root:focus,
+.pedigree-root:focus-visible { outline: none; }

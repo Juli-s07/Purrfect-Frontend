@@ -438,10 +438,12 @@ async function openCat(id, options = {}) {
   }
 }
 
-function pedigreeNodeHtml(node) {
+function pedigreeNodeHtml(node, isRoot = false) {
   if (!node) return `<div class="pedigree-node pedigree-unknown" tabindex="0">Unknown</div>`;
   return `
-    <div class="pedigree-node sex-${node.sex}" data-cat-id="${node.id}" tabindex="0">
+    ${isRoot
+      ? `<div class="pedigree-node pedigree-root sex-${node.sex}">`
+      : `<div class="pedigree-node sex-${node.sex}" data-cat-id="${node.id}" tabindex="0">`}
       <img src="${escapeHtml(node.photo_url)}" alt="${escapeHtml(node.name)}">
       <div class="pedigree-info">
         <strong>${escapeHtml(node.name)}</strong>
@@ -462,7 +464,7 @@ async function loadCatPedigree(id) {
   try {
     const node = await api(`/cats/${id}/pedigree${SLASH}`);
     if (currentCatId !== id) return;
-    el.innerHTML = pedigreeNodeHtml(node);
+    el.innerHTML = pedigreeNodeHtml(node, true); // головна картка: без кліку
   } catch (err) {
     if (currentCatId !== id) return;
     el.textContent = `Could not load pedigree: ${err.message}`;
