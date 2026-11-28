@@ -325,3 +325,11 @@ dialog .card img { height: 140px; }
 .ref { color: var(--muted); }
 .ref .link-btn { font-size: .85rem; }
 .families { overflow-x: auto; }
+
+
+/* Кнопка «назад» у вікні кота «липне» до верхнього краю й не зникає при прокрутці */
+.dialog-actions {
+  position: sticky; top: .5rem; z-index: 9;
+  width: fit-content; margin-bottom: .5rem;
+}
+.dialog-actions .btn { box-shadow: 0 2px 8px rgba(45, 37, 64, .18); }
