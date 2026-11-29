@@ -351,6 +351,8 @@ async function loadCats(page = 1) {
           <h3>${escapeHtml(cat.name)}</h3>
           <p>${escapeHtml(cat.breed.name)}</p>
           ${priceHtml(cat)}
+          <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
+          <p class="price">${cat.price} UAH</p>
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -444,7 +446,15 @@ async function openCat(id, options = {}) {
   }
 }
 
-function pedigreeNodeHtml(node, isRoot = false) {
+function ancestorLabel(depth, female) {
+  if (depth === 0) return female ? "Mother" : "Father";
+  if (depth === 1) return female ? "Grandmother" : "Grandfather";
+  if (depth === 2) return female ? "Great-grandmother" : "Great-grandfather";
+  const times = depth - 1;
+  return `${times}× great-${female ? "grandmother" : "grandfather"}`;
+}
+
+function pedigreeNodeHtml(node, depth = 0, isRoot = false) {
   if (!node) return `<div class="pedigree-node pedigree-unknown" tabindex="0">Unknown</div>`;
   return `
     ${isRoot
@@ -456,10 +466,12 @@ function pedigreeNodeHtml(node, isRoot = false) {
         <span>${escapeHtml(node.breed)} · ${node.sex === "female" ? "Female" : "Male"}</span>
         <span class="status ${node.status}">${STATUS_LABELS[node.status] ?? node.status}</span>
       </div>
-      <div class="pedigree-parents">
-        <div><span class="pedigree-label">Mother</span>${pedigreeNodeHtml(node.mother)}</div>
-        <div><span class="pedigree-label">Father</span>${pedigreeNodeHtml(node.father)}</div>
-      </div>
+      ${depth >= 4 || (!node.mother && !node.father)
+        ? ""
+        : `<div class="pedigree-parents">
+            ${node.mother ? `<div><span class="pedigree-label">${ancestorLabel(depth, true)}</span>${pedigreeNodeHtml(node.mother, depth + 1)}</div>` : ""}
+            ${node.father ? `<div><span class="pedigree-label">${ancestorLabel(depth, false)}</span>${pedigreeNodeHtml(node.father, depth + 1)}</div>` : ""}
+          </div>`}
     </div>`;
 }
 
@@ -470,17 +482,22 @@ async function loadCatPedigree(id) {
   try {
     const node = await api(`/cats/${id}/pedigree${SLASH}`);
     if (currentCatId !== id) return;
-    el.innerHTML = pedigreeNodeHtml(node, true); // головна картка: без кліку
+    el.innerHTML = pedigreeNodeHtml(node, 0, true); // головна картка: без кліку
   } catch (err) {
     if (currentCatId !== id) return;
     el.textContent = `Could not load pedigree: ${err.message}`;
   }
 }
 
-async function loadBreederPedigreesCached(breederId) {
-  if (breederPedigreesCache.has(breederId)) return breederPedigreesCache.get(breederId);
-  const data = await api(`/breeders/${breederId}/pedigrees${SLASH}`);
-  breederPedigreesCache.set(breederId, data);
+async function loadBreederPedigreesCached(breederId, maxDepth = null) {
+  const cacheKey = `${breederId}:${maxDepth ?? "all"}`;
+  if (breederPedigreesCache.has(cacheKey)) return breederPedigreesCache.get(cacheKey);
+  const params = new URLSearchParams();
+  if (maxDepth) params.set("max_depth", String(maxDepth));
+  const query = params.toString();
+  const path = `/breeders/${breederId}/pedigrees${SLASH}${query ? "?" + query : ""}`;
+  const data = await api(path);
+  breederPedigreesCache.set(cacheKey, data);
   return data;
 }
 
@@ -488,18 +505,18 @@ function searchTreeNode(node, targetId, parent) {
   if (!node) return null;
   if (node.id === targetId) return { parent, siblings: parent ? (parent.children || []) : [] };
   for (const child of node.children || []) {
-    for (const tree of family.trees || []) {
-      const found = searchTreeNode(tree, targetId, null);
-      if (found) return found;
-    }
+    const found = searchTreeNode(child, targetId, node);
+    if (found) return found;
   }
   return null;
 }
 
 function findSiblingContext(families, targetId) {
   for (const family of families || []) {
-    const found = searchTreeNode(family.tree, targetId, null);
-    if (found) return found;
+    for (const tree of family.trees || []) {
+      const found = searchTreeNode(tree, targetId, null);
+      if (found) return found;
+    }
   }
   return null;
 }
@@ -525,7 +542,8 @@ async function loadSiblings(catId, breederId) {
       <article class="card" data-cat-id="${s.id}" tabindex="0">
         <img src="${escapeHtml(s.photo_url)}" alt="${escapeHtml(s.name)}">
         <h3>${escapeHtml(s.name)}</h3>
-        <p>${escapeHtml(s.breed)} · ${s.sex === "female" ? "Female" : "Male"}</p>
+        <p>${escapeHtml(s.breed)}</p>
+        <p>Sex: ${s.sex === "female" ? "Female" : "Male"}</p>
         <p class="status ${s.status}">${STATUS_LABELS[s.status] ?? s.status}</p>
       </article>
     `).join("");
@@ -585,6 +603,7 @@ async function handleParentSubmit(e) {
   try {
     await request(`/cats/${catId}${SLASH}`, { method: "PATCH", body });
     allCatsCache = null;
+    breederPedigreesCache.clear();
     await openCat(catId, { push: false });
     const details = $("cat-details");
     const note = document.createElement("p");
@@ -650,6 +669,8 @@ async function openBreeder(id) {
           <h3>${escapeHtml(cat.name)}</h3>
           ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
           ${priceHtml(cat)}
+          <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
+          <p class="price">${cat.price} UAH</p>
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -664,10 +685,73 @@ async function openBreeder(id) {
       ${b.description ? `<p>${escapeHtml(b.description)}</p>` : ""}
       <h3 class="section-title">Breeder's cats (${ownedCats.length})</h3>
       ${cats ? `<div class="grid">${cats}</div>` : `<p class="message">No cats yet.</p>`}
+      <div class="depth-control">
+        <span class="depth-label">Generations to show:</span>
+        <div class="depth-presets">
+          <button type="button" class="btn depth-preset" data-depth="">All</button>
+          <button type="button" class="btn depth-preset" data-depth="1">1</button>
+          <button type="button" class="btn depth-preset" data-depth="3">3</button>
+          <button type="button" class="btn depth-preset" data-depth="5">5</button>
+        </div>
+        <label class="field depth-custom">
+          <input id="pedigree-depth" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="custom">
+        </label>
+        <p class="form-error" id="pedigree-depth-error" role="alert"></p>
+      </div>
       <section class="section-title">Family lines</section>
       <div id="breeder-families" class="families"><p class="message">Loading...</p></div>
       <section class="section-title">Alumni (sold)</section>
       <div id="breeder-alumni" class="grid"><p class="message">Loading...</p></div>`;
+    const depthInput = $("pedigree-depth");
+    const depthError = $("pedigree-depth-error");
+    const setActivePreset = (value) => {
+      document.querySelectorAll(".depth-preset").forEach((btn) => {
+        const btnValue = btn.dataset.depth === "" ? null : Number(btn.dataset.depth);
+        btn.classList.toggle("active", btnValue === value);
+      });
+    };
+    const applyDepth = (value) => {
+      if (value === null) {
+        if (depthInput) depthInput.value = "";
+        if (depthError) depthError.textContent = "";
+        setActivePreset(null);
+        loadBreederFamilies(id, null);
+        return;
+      }
+      if (!Number.isInteger(value) || value < 1 || value > 50) {
+        if (depthError) depthError.textContent = "Enter an integer from 1 to 50, or leave empty for all.";
+        return;
+      }
+      if (depthError) depthError.textContent = "";
+      if (depthInput) depthInput.value = String(value);
+      setActivePreset(value);
+      loadBreederFamilies(id, value);
+    };
+    document.querySelectorAll(".depth-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset.depth === "" ? null : Number(btn.dataset.depth);
+        applyDepth(value);
+      });
+    });
+    if (depthInput) {
+      const reload = () => {
+        const raw = depthInput.value.trim();
+        if (raw === "") {
+          applyDepth(null);
+          return;
+        }
+        const value = Number(raw);
+        if (!Number.isInteger(value) || value < 1 || value > 50) {
+          if (depthError) depthError.textContent = "Enter an integer from 1 to 50, or leave empty for all.";
+          return;
+        }
+        applyDepth(value);
+      };
+      depthInput.addEventListener("change", reload);
+      depthInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") reload();
+      });
+    }
     loadBreederFamilies(id);
     loadBreederAlumni(id);
   } catch (err) {
@@ -682,6 +766,8 @@ function breederCatCard(cat) {
       <h3>${escapeHtml(cat.name)}</h3>
       ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
       ${priceHtml(cat)}
+      <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
+      <p class="price">${cat.price} UAH</p>
       <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
     </article>`;
 }
@@ -788,12 +874,12 @@ function familyCardHtml(family) {
       <ul class="tree">${(family.trees ?? []).map(familyTreeHtml).join("")}</ul>    </article>`;
 }
 
-async function loadBreederFamilies(id) {
+async function loadBreederFamilies(id, maxDepth = null) {
   const el = $("breeder-families");
   if (!el) return;
   el.innerHTML = `<p class="message">Loading...</p>`;
   try {
-    const data = await api(`/breeders/${id}/pedigrees${SLASH}`);
+    const data = await loadBreederPedigreesCached(id, maxDepth);
     if (currentBreederId !== id) return;
     const families = data.families ?? [];
     if (!families.length) {
