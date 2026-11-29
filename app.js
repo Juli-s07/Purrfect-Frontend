@@ -349,10 +349,9 @@ async function loadCats(page = 1) {
         <article class="card" data-id="${cat.id}" tabindex="0">
           <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
           <h3>${escapeHtml(cat.name)}</h3>
-          <p>${escapeHtml(cat.breed.name)}</p>
-          ${priceHtml(cat)}
+          ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
           <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-          <p class="price">${cat.price} UAH</p>
+          ${priceHtml(cat)}
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -397,7 +396,7 @@ async function openCat(id, options = {}) {
       <p>Breed: ${escapeHtml(cat.breed.name)}</p>
       <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
       <p>Date of birth: ${escapeHtml(cat.birth_date)}</p>
-      <p>Price: ${cat.price} UAH</p>
+      ${cat.price == null ? "" : `<p>Price: ${cat.price} UAH</p>`}
       <p>Status: ${STATUS_LABELS[cat.status] ?? cat.status}</p>
       <p>Breeder: <button type="button" class="link-btn" data-breeder-id="${cat.breeder.id}">${escapeHtml(cat.breeder.name)}</button>${breederPlace ? ", " + breederPlace : ""}</p>
       <p>${escapeHtml(cat.description)}</p>
@@ -668,9 +667,8 @@ async function openBreeder(id) {
           <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
           <h3>${escapeHtml(cat.name)}</h3>
           ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
-          ${priceHtml(cat)}
           <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-          <p class="price">${cat.price} UAH</p>
+          ${priceHtml(cat)}
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -765,9 +763,8 @@ function breederCatCard(cat) {
       <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
       <h3>${escapeHtml(cat.name)}</h3>
       ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
-      ${priceHtml(cat)}
       <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-      <p class="price">${cat.price} UAH</p>
+      ${priceHtml(cat)}
       <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
     </article>`;
 }
