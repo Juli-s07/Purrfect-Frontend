@@ -260,6 +260,7 @@ dialog .card img { height: 140px; }
 .pedigree-label { display: block; font-size: .8rem; font-weight: 700; color: var(--muted); margin-bottom: .35rem; text-transform: uppercase; letter-spacing: .04em; }
 .pedigree-parents .pedigree-node { transform: none; }
 .pedigree-parents .pedigree-node img { width: 48px; height: 48px; }
+.pedigree-root > img { width: 48px; height: 48px; }
 .pedigree-node .status { font-size: .62rem; padding: .02rem .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: inline-block; }
 @media (max-width: 520px) {
   .pedigree-parents { grid-template-columns: 1fr; }
