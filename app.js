@@ -439,7 +439,15 @@ async function openCat(id, options = {}) {
   }
 }
 
-function pedigreeNodeHtml(node, isRoot = false) {
+function ancestorLabel(depth, female) {
+  if (depth === 0) return female ? "Mother" : "Father";
+  if (depth === 1) return female ? "Grandmother" : "Grandfather";
+  if (depth === 2) return female ? "Great-grandmother" : "Great-grandfather";
+  const times = depth - 1;
+  return `${times}× great-${female ? "grandmother" : "grandfather"}`;
+}
+
+function pedigreeNodeHtml(node, depth = 0, isRoot = false) {
   if (!node) return `<div class="pedigree-node pedigree-unknown" tabindex="0">Unknown</div>`;
   return `
     ${isRoot
@@ -451,10 +459,12 @@ function pedigreeNodeHtml(node, isRoot = false) {
         <span>${escapeHtml(node.breed)} · ${node.sex === "female" ? "Female" : "Male"}</span>
         <span class="status ${node.status}">${STATUS_LABELS[node.status] ?? node.status}</span>
       </div>
-      <div class="pedigree-parents">
-        <div><span class="pedigree-label">Mother</span>${pedigreeNodeHtml(node.mother)}</div>
-        <div><span class="pedigree-label">Father</span>${pedigreeNodeHtml(node.father)}</div>
-      </div>
+      ${depth >= 4 || (!node.mother && !node.father)
+        ? ""
+        : `<div class="pedigree-parents">
+            ${node.mother ? `<div><span class="pedigree-label">${ancestorLabel(depth, true)}</span>${pedigreeNodeHtml(node.mother, depth + 1)}</div>` : ""}
+            ${node.father ? `<div><span class="pedigree-label">${ancestorLabel(depth, false)}</span>${pedigreeNodeHtml(node.father, depth + 1)}</div>` : ""}
+          </div>`}
     </div>`;
 }
 
@@ -465,7 +475,7 @@ async function loadCatPedigree(id) {
   try {
     const node = await api(`/cats/${id}/pedigree${SLASH}`);
     if (currentCatId !== id) return;
-    el.innerHTML = pedigreeNodeHtml(node, true); // головна картка: без кліку
+    el.innerHTML = pedigreeNodeHtml(node, 0, true); // головна картка: без кліку
   } catch (err) {
     if (currentCatId !== id) return;
     el.textContent = `Could not load pedigree: ${err.message}`;
