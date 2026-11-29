@@ -289,6 +289,16 @@ dialog .card img { height: 140px; }
 
 /* Сімейний вузол: батько ліворуч, мама праворуч */
 .family-unit { margin: .75rem 0; }
+
+/* Верхній рівень: кожна пара з дітьми стає окремим блоком */
+.tree > .family-unit {
+  margin: 1.5rem 0;
+  padding: .85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.tree > .family-unit:first-child { margin-top: 0; }
 .parents-row {
   display: flex; flex-wrap: wrap; gap: .75rem; align-items: stretch;
 }
