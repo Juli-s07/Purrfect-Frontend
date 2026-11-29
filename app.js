@@ -482,8 +482,10 @@ function searchTreeNode(node, targetId, parent) {
   if (!node) return null;
   if (node.id === targetId) return { parent, siblings: parent ? (parent.children || []) : [] };
   for (const child of node.children || []) {
-    const found = searchTreeNode(child, targetId, node);
-    if (found) return found;
+    for (const tree of family.trees || []) {
+      const found = searchTreeNode(tree, targetId, null);
+      if (found) return found;
+    }
   }
   return null;
 }
@@ -777,8 +779,7 @@ function familyCardHtml(family) {
       <h4>Family</h4>
       <p class="message">${family.cats_count} cats · ${family.generations} generations</p>
       <p>Roots: ${roots}</p>
-      <ul class="tree">${familyTreeHtml(family.tree)}</ul>
-    </article>`;
+      <ul class="tree">${(family.trees ?? []).map(familyTreeHtml).join("")}</ul>    </article>`;
 }
 
 async function loadBreederFamilies(id) {
