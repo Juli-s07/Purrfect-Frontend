@@ -336,8 +336,10 @@ dialog .card img { height: 140px; }
 .ref .link-btn { font-size: .85rem; }
 .families { overflow-x: auto; }
 
-.depth-control { margin: 1rem 0 .5rem; }
-.depth-control .field { margin-bottom: 0; max-width: 220px; }
+.depth-control { margin: 1rem 0 .5rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.depth-control .field { margin-bottom: 0; max-width: 120px; }
+.depth-presets { display: flex; gap: .35rem; }
+.depth-preset { padding: .35rem .7rem; }
 
 
 /* Кнопка «назад» у вікні кота «липне» до верхнього краю й не зникає при прокрутці */

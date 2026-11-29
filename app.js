@@ -584,6 +584,7 @@ async function handleParentSubmit(e) {
   try {
     await request(`/cats/${catId}${SLASH}`, { method: "PATCH", body });
     allCatsCache = null;
+    breederPedigreesCache.clear();
     await openCat(catId, { push: false });
     const details = $("cat-details");
     const note = document.createElement("p");
@@ -664,26 +665,62 @@ async function openBreeder(id) {
       <h3 class="section-title">Breeder's cats (${ownedCats.length})</h3>
       ${cats ? `<div class="grid">${cats}</div>` : `<p class="message">No cats yet.</p>`}
       <div class="depth-control">
-        <label class="field">Max ancestor depth
-          <select id="pedigree-depth">
-            <option value="">All ancestors</option>
-            <option value="1">1 generation</option>
-            <option value="2">2 generations</option>
-            <option value="3">3 generations</option>
-            <option value="5">5 generations</option>
-            <option value="10">10 generations</option>
-          </select>
+        <span class="depth-label">Generations to show:</span>
+        <div class="depth-presets">
+          <button type="button" class="btn depth-preset" data-depth="">All</button>
+          <button type="button" class="btn depth-preset" data-depth="1">1</button>
+          <button type="button" class="btn depth-preset" data-depth="3">3</button>
+          <button type="button" class="btn depth-preset" data-depth="5">5</button>
+        </div>
+        <label class="field depth-custom">
+          <input id="pedigree-depth" type="number" min="1" max="50" placeholder="All">
         </label>
+        <p class="form-error" id="pedigree-depth-error" role="alert"></p>
       </div>
       <section class="section-title">Family lines</section>
       <div id="breeder-families" class="families"><p class="message">Loading...</p></div>
       <section class="section-title">Alumni (sold)</section>
       <div id="breeder-alumni" class="grid"><p class="message">Loading...</p></div>`;
-    const depthSelect = $("pedigree-depth");
-    if (depthSelect) {
-      depthSelect.addEventListener("change", () => {
-        const value = depthSelect.value ? Number(depthSelect.value) : null;
-        loadBreederFamilies(id, value);
+    const depthInput = $("pedigree-depth");
+    const depthError = $("pedigree-depth-error");
+    const applyDepth = (value) => {
+      if (value === null) {
+        if (depthInput) depthInput.value = "";
+        if (depthError) depthError.textContent = "";
+        loadBreederFamilies(id, null);
+        return;
+      }
+      if (!Number.isInteger(value) || value < 1 || value > 50) {
+        if (depthError) depthError.textContent = "Enter an integer from 1 to 50, or leave empty for all.";
+        return;
+      }
+      if (depthError) depthError.textContent = "";
+      if (depthInput) depthInput.value = String(value);
+      loadBreederFamilies(id, value);
+    };
+    document.querySelectorAll(".depth-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset.depth === "" ? null : Number(btn.dataset.depth);
+        applyDepth(value);
+      });
+    });
+    if (depthInput) {
+      const reload = () => {
+        const raw = depthInput.value.trim();
+        if (raw === "") {
+          applyDepth(null);
+          return;
+        }
+        const value = Number(raw);
+        if (!Number.isInteger(value) || value < 1 || value > 50) {
+          if (depthError) depthError.textContent = "Enter an integer from 1 to 50, or leave empty for all.";
+          return;
+        }
+        applyDepth(value);
+      };
+      depthInput.addEventListener("change", reload);
+      depthInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") reload();
       });
     }
     loadBreederFamilies(id);
