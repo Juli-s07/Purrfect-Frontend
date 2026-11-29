@@ -342,6 +342,7 @@ dialog .card img { height: 140px; }
 .depth-control .field { margin-bottom: 0; max-width: 120px; }
 .depth-presets { display: flex; gap: .35rem; }
 .depth-preset { padding: .35rem .7rem; }
+.depth-preset.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 
 /* Кнопка «назад» у вікні кота «липне» до верхнього краю й не зникає при прокрутці */

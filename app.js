@@ -686,7 +686,7 @@ async function openBreeder(id) {
           <button type="button" class="btn depth-preset" data-depth="5">5</button>
         </div>
         <label class="field depth-custom">
-          <input id="pedigree-depth" type="number" min="1" max="50" placeholder="Type">
+          <input id="pedigree-depth" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="custom">
         </label>
         <p class="form-error" id="pedigree-depth-error" role="alert"></p>
       </div>
@@ -696,10 +696,17 @@ async function openBreeder(id) {
       <div id="breeder-alumni" class="grid"><p class="message">Loading...</p></div>`;
     const depthInput = $("pedigree-depth");
     const depthError = $("pedigree-depth-error");
+    const setActivePreset = (value) => {
+      document.querySelectorAll(".depth-preset").forEach((btn) => {
+        const btnValue = btn.dataset.depth === "" ? null : Number(btn.dataset.depth);
+        btn.classList.toggle("active", btnValue === value);
+      });
+    };
     const applyDepth = (value) => {
       if (value === null) {
         if (depthInput) depthInput.value = "";
         if (depthError) depthError.textContent = "";
+        setActivePreset(null);
         loadBreederFamilies(id, null);
         return;
       }
@@ -709,6 +716,7 @@ async function openBreeder(id) {
       }
       if (depthError) depthError.textContent = "";
       if (depthInput) depthInput.value = String(value);
+      setActivePreset(value);
       loadBreederFamilies(id, value);
     };
     document.querySelectorAll(".depth-preset").forEach((btn) => {
