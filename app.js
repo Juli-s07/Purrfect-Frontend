@@ -344,6 +344,7 @@ async function loadCats(page = 1) {
           <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
           <h3>${escapeHtml(cat.name)}</h3>
           <p>${escapeHtml(cat.breed.name)}</p>
+          <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
           <p class="price">${cat.price} UAH</p>
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
@@ -524,7 +525,8 @@ async function loadSiblings(catId, breederId) {
       <article class="card" data-cat-id="${s.id}" tabindex="0">
         <img src="${escapeHtml(s.photo_url)}" alt="${escapeHtml(s.name)}">
         <h3>${escapeHtml(s.name)}</h3>
-        <p>${escapeHtml(s.breed)} · ${s.sex === "female" ? "Female" : "Male"}</p>
+        <p>${escapeHtml(s.breed)}</p>
+        <p>Sex: ${s.sex === "female" ? "Female" : "Male"}</p>
         <p class="status ${s.status}">${STATUS_LABELS[s.status] ?? s.status}</p>
       </article>
     `).join("");
@@ -649,6 +651,7 @@ async function openBreeder(id) {
           <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
           <h3>${escapeHtml(cat.name)}</h3>
           ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
+          <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
           <p class="price">${cat.price} UAH</p>
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
@@ -673,7 +676,7 @@ async function openBreeder(id) {
           <button type="button" class="btn depth-preset" data-depth="5">5</button>
         </div>
         <label class="field depth-custom">
-          <input id="pedigree-depth" type="number" min="1" max="50" placeholder="All">
+          <input id="pedigree-depth" type="number" min="1" max="50" placeholder="Type">
         </label>
         <p class="form-error" id="pedigree-depth-error" role="alert"></p>
       </div>
@@ -736,6 +739,7 @@ function breederCatCard(cat) {
       <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
       <h3>${escapeHtml(cat.name)}</h3>
       ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
+      <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
       <p class="price">${cat.price} UAH</p>
       <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
     </article>`;
