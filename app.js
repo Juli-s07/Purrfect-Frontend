@@ -471,10 +471,15 @@ async function loadCatPedigree(id) {
   }
 }
 
-async function loadBreederPedigreesCached(breederId) {
-  if (breederPedigreesCache.has(breederId)) return breederPedigreesCache.get(breederId);
-  const data = await api(`/breeders/${breederId}/pedigrees${SLASH}`);
-  breederPedigreesCache.set(breederId, data);
+async function loadBreederPedigreesCached(breederId, maxDepth = null) {
+  const cacheKey = `${breederId}:${maxDepth ?? "all"}`;
+  if (breederPedigreesCache.has(cacheKey)) return breederPedigreesCache.get(cacheKey);
+  const params = new URLSearchParams();
+  if (maxDepth) params.set("max_depth", String(maxDepth));
+  const query = params.toString();
+  const path = `/breeders/${breederId}/pedigrees${SLASH}${query ? "?" + query : ""}`;
+  const data = await api(path);
+  breederPedigreesCache.set(cacheKey, data);
   return data;
 }
 
@@ -482,18 +487,18 @@ function searchTreeNode(node, targetId, parent) {
   if (!node) return null;
   if (node.id === targetId) return { parent, siblings: parent ? (parent.children || []) : [] };
   for (const child of node.children || []) {
-    for (const tree of family.trees || []) {
-      const found = searchTreeNode(tree, targetId, null);
-      if (found) return found;
-    }
+    const found = searchTreeNode(child, targetId, node);
+    if (found) return found;
   }
   return null;
 }
 
 function findSiblingContext(families, targetId) {
   for (const family of families || []) {
-    const found = searchTreeNode(family.tree, targetId, null);
-    if (found) return found;
+    for (const tree of family.trees || []) {
+      const found = searchTreeNode(tree, targetId, null);
+      if (found) return found;
+    }
   }
   return null;
 }
@@ -658,10 +663,29 @@ async function openBreeder(id) {
       ${b.description ? `<p>${escapeHtml(b.description)}</p>` : ""}
       <h3 class="section-title">Breeder's cats (${ownedCats.length})</h3>
       ${cats ? `<div class="grid">${cats}</div>` : `<p class="message">No cats yet.</p>`}
+      <div class="depth-control">
+        <label class="field">Max ancestor depth
+          <select id="pedigree-depth">
+            <option value="">All ancestors</option>
+            <option value="1">1 generation</option>
+            <option value="2">2 generations</option>
+            <option value="3">3 generations</option>
+            <option value="5">5 generations</option>
+            <option value="10">10 generations</option>
+          </select>
+        </label>
+      </div>
       <section class="section-title">Family lines</section>
       <div id="breeder-families" class="families"><p class="message">Loading...</p></div>
       <section class="section-title">Alumni (sold)</section>
       <div id="breeder-alumni" class="grid"><p class="message">Loading...</p></div>`;
+    const depthSelect = $("pedigree-depth");
+    if (depthSelect) {
+      depthSelect.addEventListener("change", () => {
+        const value = depthSelect.value ? Number(depthSelect.value) : null;
+        loadBreederFamilies(id, value);
+      });
+    }
     loadBreederFamilies(id);
     loadBreederAlumni(id);
   } catch (err) {
@@ -782,12 +806,12 @@ function familyCardHtml(family) {
       <ul class="tree">${(family.trees ?? []).map(familyTreeHtml).join("")}</ul>    </article>`;
 }
 
-async function loadBreederFamilies(id) {
+async function loadBreederFamilies(id, maxDepth = null) {
   const el = $("breeder-families");
   if (!el) return;
   el.innerHTML = `<p class="message">Loading...</p>`;
   try {
-    const data = await api(`/breeders/${id}/pedigrees${SLASH}`);
+    const data = await loadBreederPedigreesCached(id, maxDepth);
     if (currentBreederId !== id) return;
     const families = data.families ?? [];
     if (!families.length) {

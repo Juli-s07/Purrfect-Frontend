@@ -336,6 +336,9 @@ dialog .card img { height: 140px; }
 .ref .link-btn { font-size: .85rem; }
 .families { overflow-x: auto; }
 
+.depth-control { margin: 1rem 0 .5rem; }
+.depth-control .field { margin-bottom: 0; max-width: 220px; }
+
 
 /* Кнопка «назад» у вікні кота «липне» до верхнього краю й не зникає при прокрутці */
 .dialog-actions {
