@@ -16,6 +16,7 @@ const STATUS_LABELS = {
   available: "Available",
   reserved: "Reserved",
   sold: "Sold",
+  not_for_sale: "Not for sale",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +25,10 @@ function escapeHtml(value) {
   const div = document.createElement("div");
   div.textContent = value ?? "";
   return div.innerHTML;
+}
+
+function priceHtml(cat) {
+  return cat.price == null ? "" : `<p class="price">${cat.price} UAH</p>`;
 }
 
 // Country comes from the API as {code: "UA", name: "Ukraine"}
@@ -335,9 +340,10 @@ async function loadCats(page = 1) {
     const allCats = data.items ?? data; // працює і з пагінацією, і зі звичайним масивом
     // За замовчуванням приховуємо проданих; показуємо їх лише за явного вибору Status: Sold
     const statusFilter = $("filter-status").value;
-    const cats = statusFilter === "sold"
+    const hidden = ["sold", "not_for_sale"];
+    const cats = hidden.includes(statusFilter)
       ? allCats
-      : allCats.filter((cat) => cat.status !== "sold");
+      : allCats.filter((cat) => !hidden.includes(cat.status));
     message.textContent = cats.length ? "" : "No cats found for these filters.";
     container.innerHTML = cats
       .map(
@@ -347,7 +353,7 @@ async function loadCats(page = 1) {
           <h3>${escapeHtml(cat.name)}</h3>
           <p>${escapeHtml(cat.breed.name)}</p>
           <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-          <p class="price">${cat.price} UAH</p>
+          ${priceHtml(cat)}
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -664,7 +670,7 @@ async function openBreeder(id) {
           <h3>${escapeHtml(cat.name)}</h3>
           ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
           <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-          <p class="price">${cat.price} UAH</p>
+          ${priceHtml(cat)}
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -760,7 +766,7 @@ function breederCatCard(cat) {
       <h3>${escapeHtml(cat.name)}</h3>
       ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
       <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-      <p class="price">${cat.price} UAH</p>
+      ${priceHtml(cat)}
       <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
     </article>`;
 }
