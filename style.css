@@ -227,6 +227,10 @@ dialog .card img { height: 140px; }
 
 .link-btn { font: inherit; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
 
+/* Підтвердження пошти */
+.verify-hint { color: var(--muted); margin: 0 0 1rem; }
+#verify-form input[name="code"] { font-size: 1.4rem; letter-spacing: .4em; text-align: center; }
+#resend-code { margin-top: .6rem; }
 /* Родоводи */
 .pedigree { display: grid; gap: .5rem; overflow-x: auto; padding: .25rem .25rem .9rem; margin: -.25rem -.25rem 0; }
 .pedigree .pedigree-node { margin-bottom: .25rem; }
