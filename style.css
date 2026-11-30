@@ -170,6 +170,7 @@ body {
 .status.available { color: #2a7f5b; background: var(--mint); }
 .status.reserved  { color: #a8731a; background: #fff1d6; }
 .status.sold      { color: #b5483a; background: #fde3de; }
+.status.not_for_sale { color: #5b4fc4; background: #ece9ff; }
 
 :focus-visible { outline: 3px solid var(--accent-2); outline-offset: 2px; }
 
