@@ -110,6 +110,57 @@
         <h2 data-page-title>For buyers</h2>
         <p data-page-intro></p>
       </div>
+
+      <!-- AI Smart Match -->
+      <section class="ai-match" aria-labelledby="ai-match-title">
+        <div class="ai-match-intro">
+          <h3 id="ai-match-title">AI Smart Match</h3>
+          <p>Describe your perfect kitten and our AI assistant will pick the best matches from cats that are currently available.</p>
+        </div>
+        <form id="ai-match-form" novalidate>
+          <p class="form-error" id="ai-match-form-error" role="alert"></p>
+
+          <label class="field">Your preferences *
+            <textarea name="preferences" rows="4" maxlength="2000" placeholder="For example: a calm fluffy kitten, good with children, not too expensive..."></textarea>
+            <small class="error" data-error-for="preferences"></small>
+          </label>
+
+          <div class="ai-match-filters">
+            <label class="field">Breed
+              <select id="ai-match-breed" name="breed_id">
+                <option value="">Any breed</option>
+              </select>
+              <small class="error" data-error-for="breed_id"></small>
+            </label>
+
+            <label class="field">Sex
+              <select name="sex">
+                <option value="">Any sex</option>
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+              </select>
+              <small class="error" data-error-for="sex"></small>
+            </label>
+
+            <label class="field">Maximum price, UAH
+              <input name="max_price" type="number" min="0" step="1" placeholder="Any price">
+              <small class="error" data-error-for="max_price"></small>
+            </label>
+
+            <label class="field">Breeder's country
+              <select id="ai-match-country" name="country_code">
+                <option value="">Any country</option>
+              </select>
+              <small class="error" data-error-for="country_code"></small>
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="ai-match-submit">Find a cat</button>
+        </form>
+        <p id="ai-match-message" class="message" hidden></p>
+        <div id="ai-match-results" class="grid"></div>
+      </section>
+
       <p class="message" data-page-message></p>
       <div class="about" data-page-sections></div>
       <p class="tagline" data-page-tagline></p>

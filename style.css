@@ -132,6 +132,39 @@ body {
   -webkit-text-fill-color: transparent; color: transparent;
 }
 
+/* AI Smart Match */
+.ai-match {
+  margin-top: 1.25rem; padding: 1.5rem;
+  border: 1px solid var(--border); border-radius: 24px;
+  background: linear-gradient(160deg, var(--accent-soft), var(--surface) 65%);
+  box-shadow: var(--shadow);
+}
+.ai-match h3 { margin: 0 0 .35rem; font-size: 1.4rem; }
+.ai-match-intro p { max-width: 42rem; margin: 0 0 1.25rem; color: var(--muted); }
+.ai-match-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; }
+.ai-match-filters .field { margin-bottom: .9rem; }
+#ai-match-submit { min-width: 10rem; }
+
+.field textarea, .ai-match .field select {
+  display: block; width: 100%; margin-top: .25rem; font: inherit; font-weight: 400;
+  padding: .55rem .8rem; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text);
+  transition: border-color .15s, box-shadow .15s;
+}
+.field textarea { min-height: 6rem; resize: vertical; }
+.field textarea:focus, .ai-match .field select:focus {
+  outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.field textarea.invalid, .ai-match .field select.invalid { border-color: var(--danger); }
+
+#ai-match-results { margin-top: 1.25rem; }
+#ai-match-results .card { cursor: pointer; transition: border-color .15s, box-shadow .2s, transform .2s; }
+#ai-match-results .card:hover {
+  border-color: var(--accent-2); box-shadow: var(--shadow-hover); transform: translateY(-2px);
+}
+.match-reasons { margin: .5rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: .9rem; }
+.match-reasons li { margin: .15rem 0; }
+
 /* Каталог */
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; }
 .filters select, .filters input {
