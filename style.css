@@ -170,6 +170,8 @@ body {
 .status.available { color: #2a7f5b; background: var(--mint); }
 .status.reserved  { color: #a8731a; background: #fff1d6; }
 .status.sold      { color: #b5483a; background: #fde3de; }
+.status.not_for_sale { color: #5b4fc4; background: #ece9ff; }
+
 .status.pending   { color: #a8731a; background: #fff1d6; }
 .status.approved  { color: #2a7f5b; background: var(--mint); }
 .status.rejected  { color: #b5483a; background: #fde3de; }
@@ -231,6 +233,10 @@ dialog .card img { height: 140px; }
 
 .link-btn { font: inherit; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
 
+/* Підтвердження пошти */
+.verify-hint { color: var(--muted); margin: 0 0 1rem; }
+#verify-form input[name="code"] { font-size: 1.4rem; letter-spacing: .4em; text-align: center; }
+#resend-code { margin-top: .6rem; }
 /* Родоводи */
 .pedigree { display: grid; gap: .5rem; overflow-x: auto; padding: .25rem .25rem .9rem; margin: -.25rem -.25rem 0; }
 .pedigree .pedigree-node { margin-bottom: .25rem; }

@@ -8,12 +8,15 @@ const AUTH_PATHS = {
   login: "/login/",
   refresh: "/login/refresh/",
   logout: "/logout/",
+  verify: "/verify-email/",
+  resend: "/resend-code/",
 };
 
 const STATUS_LABELS = {
   available: "Available",
   reserved: "Reserved",
   sold: "Sold",
+  not_for_sale: "Not for sale",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -47,6 +50,15 @@ function countryLabel(code) {
 // or as a plain code "UA" (applications)
 function countryName(item) {
   const c = item && item.country_code;
+}
+
+function priceHtml(cat) {
+  return cat.price == null ? "" : `<p class="price">${cat.price} UAH</p>`;
+}
+
+// Country comes from the API as {code: "UA", name: "Ukraine"}
+function countryName(breeder) {
+  const c = breeder && breeder.country_code;
   if (!c) return "";
   return typeof c === "string" ? countryLabel(c) : c.name || c.code || "";
 }
@@ -357,9 +369,10 @@ async function loadCats(page = 1) {
     const allCats = data.items ?? data; // працює і з пагінацією, і зі звичайним масивом
     // За замовчуванням приховуємо проданих; показуємо їх лише за явного вибору Status: Sold
     const statusFilter = $("filter-status").value;
-    const cats = statusFilter === "sold"
+    const hidden = ["sold", "not_for_sale"];
+    const cats = hidden.includes(statusFilter)
       ? allCats
-      : allCats.filter((cat) => cat.status !== "sold");
+      : allCats.filter((cat) => !hidden.includes(cat.status));
     message.textContent = cats.length ? "" : "No cats found for these filters.";
     container.innerHTML = cats
       .map(
@@ -367,9 +380,9 @@ async function loadCats(page = 1) {
         <article class="card" data-id="${cat.id}" tabindex="0">
           <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
           <h3>${escapeHtml(cat.name)}</h3>
-          <p>${escapeHtml(cat.breed.name)}</p>
+          ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
           <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-          <p class="price">${cat.price} UAH</p>
+          ${priceHtml(cat)}
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -414,7 +427,7 @@ async function openCat(id, options = {}) {
       <p>Breed: ${escapeHtml(cat.breed.name)}</p>
       <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
       <p>Date of birth: ${escapeHtml(cat.birth_date)}</p>
-      <p>Price: ${cat.price} UAH</p>
+      ${cat.price == null ? "" : `<p>Price: ${cat.price} UAH</p>`}
       <p>Status: ${STATUS_LABELS[cat.status] ?? cat.status}</p>
       <p>Breeder: <button type="button" class="link-btn" data-breeder-id="${cat.breeder.id}">${escapeHtml(cat.breeder.name)}</button>${breederPlace ? ", " + breederPlace : ""}</p>
       <p>${escapeHtml(cat.description)}</p>
@@ -686,7 +699,7 @@ async function openBreeder(id) {
           <h3>${escapeHtml(cat.name)}</h3>
           ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
           <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-          <p class="price">${cat.price} UAH</p>
+          ${priceHtml(cat)}
           <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
         </article>`
       )
@@ -782,7 +795,7 @@ function breederCatCard(cat) {
       <h3>${escapeHtml(cat.name)}</h3>
       ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
       <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
-      <p class="price">${cat.price} UAH</p>
+      ${priceHtml(cat)}
       <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
     </article>`;
 }
@@ -985,15 +998,13 @@ function showServerErrors(form, err) {
     return;
   }
 
-  let data = err.data;
-  // {message: "Validation error", errors: {...}} -> розкладаємо errors по полях
-  if (data && typeof data === "object" && data.errors !== undefined && data.message) {
-    data = data.errors;
-  }
+  // Бекенд загортає помилки валідації у {message, errors: {...}}
+  const data = err.data?.errors ?? err.data;
   if (Array.isArray(data) || typeof data === "string") {
     formError.textContent = joinMessages(data);
     return;
   }
+
   let shownAny = false;
   if (data && typeof data === "object") {
     for (const [key, value] of Object.entries(data)) {
@@ -1510,6 +1521,113 @@ $("review-list").addEventListener("click", async (e) => {
   }
 });
 
+// ---------- Підтвердження пошти ----------
+
+// Дані для автоматичного входу після підтвердження (лише в пам'яті сторінки)
+let pendingSignup = null;
+let resendTimer = null;
+
+// Відлік на кнопці «Send code again»
+function startResendCooldown(seconds = 60) {
+  const btn = $("resend-code");
+  let left = seconds;
+  clearInterval(resendTimer);
+  btn.disabled = true;
+  btn.textContent = `Send code again (${left}s)`;
+  resendTimer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(resendTimer);
+      btn.disabled = false;
+      btn.textContent = "Send code again";
+    } else {
+      btn.textContent = `Send code again (${left}s)`;
+    }
+  }, 1000);
+}
+
+function openVerifyDialog() {
+  const form = $("verify-form");
+  clearFormErrors(form);
+  form.reset();
+  $("verify-hint").textContent = `We sent a 6-digit code to ${pendingSignup.email}. It is valid for 10 minutes.`;
+  startResendCooldown(60);
+  $("verify-dialog").showModal();
+  form.elements.code.focus();
+}
+
+// У полі коду дозволяємо лише цифри
+$("verify-form").elements.code.addEventListener("input", (e) => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+});
+
+$("verify-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  clearFormErrors(form);
+
+  if (!pendingSignup) {
+    form.querySelector(".form-error").textContent = "Session lost. Please register again.";
+    return;
+  }
+
+  const code = form.elements.code.value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    showFieldError(form, "code", "Enter the 6-digit code.");
+    return;
+  }
+
+  setBusy(form, true);
+  try {
+    await request(AUTH_PATHS.verify, {
+      method: "POST",
+      body: { email: pendingSignup.email, code },
+      auth: false,
+      base: AUTH_URL,
+    });
+    // Пошту підтверджено: входимо
+    await doLogin(pendingSignup.username, pendingSignup.password);
+    pendingSignup = null;
+    form.reset();
+    $("verify-dialog").close();
+    runPendingAction();
+  } catch (err) {
+    showServerErrors(form, err);
+  } finally {
+    setBusy(form, false);
+  }
+});
+
+$("resend-code").addEventListener("click", async () => {
+  const form = $("verify-form");
+  clearFormErrors(form);
+  const info = form.querySelector(".form-error");
+  if (!pendingSignup) {
+    info.textContent = "Session lost. Please register again.";
+    return;
+  }
+  try {
+    await request(AUTH_PATHS.resend, {
+      method: "POST",
+      body: { email: pendingSignup.email },
+      auth: false,
+      base: AUTH_URL,
+    });
+    info.textContent = "A new code was sent. Check your email (and the Spam folder).";
+    startResendCooldown(60);
+  } catch (err) {
+    if (err.status === 429) {
+      info.textContent = "Please wait a minute before requesting a new code.";
+      startResendCooldown(60);
+    } else {
+      showServerErrors(form, err);
+    }
+  }
+});
+
+// Закрили вікно підтвердження: зупиняємо відлік
+$("verify-dialog").addEventListener("close", () => clearInterval(resendTimer));
+
 $("register-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target;
@@ -1534,11 +1652,11 @@ $("register-form").addEventListener("submit", async (e) => {
   setBusy(form, true);
   try {
     await request(AUTH_PATHS.register, { method: "POST", body, auth: false, base: AUTH_URL });
-    // Після успішної реєстрації одразу входимо
-    await doLogin(body.username, body.password);
+    // Акаунт ще неактивний: спершу підтверджуємо пошту кодом
+    pendingSignup = { username: body.username, password: body.password, email: body.email };
     form.reset();
     $("register-dialog").close();
-    runPendingAction();
+    openVerifyDialog();
   } catch (err) {
     showServerErrors(form, err);
   } finally {

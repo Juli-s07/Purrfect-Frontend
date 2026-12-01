@@ -68,6 +68,7 @@
           <option value="available">Available</option>
           <option value="reserved">Reserved</option>
           <option value="sold">Sold</option>
+          <option value="not_for_sale">Not for sale</option>
         </select>
         <input id="filter-min-price" type="number" min="0" placeholder="Price from, UAH" aria-label="Minimum price">
         <input id="filter-max-price" type="number" min="0" placeholder="Price to, UAH" aria-label="Maximum price">
@@ -243,6 +244,23 @@
     <h2>Breeder applications</h2>
     <p id="review-message" class="message" role="status"></p>
     <div id="review-list" class="review-list"></div>
+  </dialog>  
+    
+  <dialog id="verify-dialog">
+    <button class="close" data-close="verify-dialog" aria-label="Close">×</button>
+    <h2>Confirm your email</h2>
+    <p id="verify-hint" class="verify-hint"></p>
+    <form id="verify-form" novalidate>
+      <p class="form-error" id="verify-form-error" role="alert"></p>
+
+      <label class="field">Verification code
+        <input name="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456">
+        <small class="error" data-error-for="code"></small>
+      </label>
+
+      <button type="submit" class="btn btn-primary btn-block">Confirm</button>
+      <button type="button" id="resend-code" class="btn btn-block">Send code again</button>
+    </form>
   </dialog>
 
   <script src="app.js"></script>
