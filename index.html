@@ -21,6 +21,7 @@
       <button class="tab" data-view="contacts">Contacts</button>
     </nav>
     <div class="auth-bar">
+      <button id="review-btn" class="btn" hidden>Applications <span id="review-count" class="badge" hidden>0</span></button>
       <button id="profile-btn" class="btn">Profile</button>
       <span id="auth-guest">
         <button id="open-login" class="btn">Log in</button>
@@ -41,7 +42,7 @@
         <p data-page-intro>A friendly marketplace where responsible breeders and loving families meet.</p>
         <div class="hero-actions">
           <button class="btn btn-primary btn-lg" data-go="cats">Search for cats</button>
-          <button id="hero-register" class="btn btn-lg">Become a breeder</button>
+          <button class="btn btn-lg" data-apply>Become a breeder</button>
         </div>
       </div>
       <p class="message" data-page-message></p>
@@ -119,6 +120,9 @@
       <div class="page-head">
         <h2 data-page-title>For breeders</h2>
         <p data-page-intro></p>
+        <div class="page-actions">
+          <button class="btn btn-primary" data-apply>Apply to become a breeder</button>
+        </div>
       </div>
       <p class="message" data-page-message></p>
       <div class="about" data-page-sections></div>
@@ -210,9 +214,38 @@
       </label>
 
       <button type="submit" class="btn btn-primary btn-block">Create account</button>
+      <p class="switch-auth">Already have an account? <button type="button" class="link-btn" id="switch-to-login">Log in</button></p>
     </form>
   </dialog>
 
+  <dialog id="apply-dialog">
+    <button class="close" data-close="apply-dialog" aria-label="Close">×</button>
+    <h2>Become a breeder</h2>
+    <p class="message">Tell us about your cattery. An administrator reviews every application, and you will see the decision in your profile.</p>
+    <form id="apply-form" novalidate>
+      <p class="form-error" role="alert"></p>
+      <div data-breeder-fields></div>
+      <button type="submit" class="btn btn-primary btn-block">Send application</button>
+    </form>
+  </dialog>
+
+  <dialog id="breeder-edit-dialog">
+    <button class="close" data-close="breeder-edit-dialog" aria-label="Close">×</button>
+    <h2>Edit breeder profile</h2>
+    <form id="breeder-edit-form" novalidate>
+      <p class="form-error" role="alert"></p>
+      <div data-breeder-fields></div>
+      <button type="submit" class="btn btn-primary btn-block">Save changes</button>
+    </form>
+  </dialog>
+
+  <dialog id="review-dialog" class="wide">
+    <button class="close" data-close="review-dialog" aria-label="Close">×</button>
+    <h2>Breeder applications</h2>
+    <p id="review-message" class="message" role="status"></p>
+    <div id="review-list" class="review-list"></div>
+  </dialog>  
+    
   <dialog id="verify-dialog">
     <button class="close" data-close="verify-dialog" aria-label="Close">×</button>
     <h2>Confirm your email</h2>

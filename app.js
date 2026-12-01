@@ -27,6 +27,31 @@ function escapeHtml(value) {
   return div.innerHTML;
 }
 
+// ISO 3166-1 alpha-2: коди для списку країн у формах (бекенд приймає саме код)
+const COUNTRY_CODES = (
+  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+  "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+  "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+  "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT " +
+  "MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW " +
+  "SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG " +
+  "UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW"
+).split(" ");
+
+const regionNames = (() => {
+  try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch (e) { return null; }
+})();
+
+function countryLabel(code) {
+  try { return (regionNames && regionNames.of(code)) || code; } catch (e) { return code; }
+}
+
+// Country comes from the API as {code: "UA", name: "Ukraine"} (breeders)
+// or as a plain code "UA" (applications)
+function countryName(item) {
+  const c = item && item.country_code;
+}
+
 function priceHtml(cat) {
   return cat.price == null ? "" : `<p class="price">${cat.price} UAH</p>`;
 }
@@ -35,7 +60,7 @@ function priceHtml(cat) {
 function countryName(breeder) {
   const c = breeder && breeder.country_code;
   if (!c) return "";
-  return typeof c === "string" ? c : c.name || c.code || "";
+  return typeof c === "string" ? countryLabel(c) : c.name || c.code || "";
 }
 
 // ---------- Токени ----------
@@ -243,8 +268,12 @@ async function loadPage(view) {
 // ---------- Коти ----------
 
 function formatErrors(err) {
-  const d = err.data;
-  if (d && typeof d === "object" && !d.message && !d.detail) {
+  let d = err.data;
+  // Обробник винятків загортає помилки валідації: {message, errors: {...}}
+  if (d && typeof d === "object" && d.errors && typeof d.errors === "object" && !Array.isArray(d.errors)) {
+    d = d.errors;
+  }
+  if (d && typeof d === "object" && !Array.isArray(d) && !d.message && !d.detail) {
     return Object.entries(d)
       .map(([k, v]) => `${k}: ${(Array.isArray(v) ? v : [v]).map(translateServerText).join(" ")}`)
       .join("; ");
@@ -898,8 +927,8 @@ function renderAuth() {
   const loggedIn = Boolean(tokens.access);
   $("auth-guest").hidden = loggedIn;
   $("auth-user").hidden = !loggedIn;
-  $("hero-register").hidden = loggedIn;
   $("auth-username").textContent = localStorage.getItem(USERNAME_KEY) ?? "";
+  updateRoleUI(); // кнопки «Become a breeder» та «Applications» залежать від ролі
 }
 
 // Видаляє токени на клієнті
@@ -933,7 +962,7 @@ async function logout() {
 
 function clearFormErrors(form) {
   form.querySelectorAll(".error").forEach((el) => (el.textContent = ""));
-  form.querySelectorAll("input").forEach((el) => el.classList.remove("invalid"));
+  form.querySelectorAll("input, select, textarea").forEach((el) => el.classList.remove("invalid"));
   form.querySelector(".form-error").textContent = "";
 }
 
@@ -971,6 +1000,11 @@ function showServerErrors(form, err) {
 
   // Бекенд загортає помилки валідації у {message, errors: {...}}
   const data = err.data?.errors ?? err.data;
+  if (Array.isArray(data) || typeof data === "string") {
+    formError.textContent = joinMessages(data);
+    return;
+  }
+
   let shownAny = false;
   if (data && typeof data === "object") {
     for (const [key, value] of Object.entries(data)) {
@@ -1064,25 +1098,147 @@ function runPendingAction() {
 
 // ---------- Профіль ----------
 
-async function openProfile() {
+const ROLE_LABELS = { user: "User", breeder: "Breeder" };
+const APPLICATION_LABELS = { pending: "Under review", approved: "Approved", rejected: "Rejected" };
+
+// Дані, показані зараз у вікні профілю (потрібні для форми редагування)
+let profileState = { me: null, breeder: null, applications: [] };
+
+function formatDate(value) {
+  return value ? new Date(value).toLocaleDateString("en-US") : "";
+}
+
+function placeHtml(item) {
+  return [item.city, countryName(item)].filter(Boolean).map(escapeHtml).join(", ");
+}
+
+function applicationSummaryHtml(a) {
+  const place = placeHtml(a);
+  return `
+    <p><strong>${escapeHtml(a.name)}</strong>${place ? ", " + place : ""}</p>
+    <p>Phone: ${escapeHtml(a.phone)}</p>
+    ${a.description ? `<p>${escapeHtml(a.description)}</p>` : ""}`;
+}
+
+function breederBlockHtml(b) {
+  const place = placeHtml(b);
+  return `
+    <section class="section-title">Breeder profile</section>
+    <div class="profile-block">
+      <h3>${escapeHtml(b.name)}</h3>
+      ${place ? `<p>${place}</p>` : ""}
+      <p>Phone: ${escapeHtml(b.phone)}</p>
+      ${b.email ? `<p>Email: ${escapeHtml(b.email)}</p>` : ""}
+      ${b.description ? `<p>${escapeHtml(b.description)}</p>` : `<p class="message">No description yet.</p>`}
+      <p class="message">Cats: ${(b.cats ?? []).length}</p>
+      <div class="profile-actions">
+        <button type="button" class="btn btn-primary" data-profile-action="edit-breeder">Edit profile</button>
+        <button type="button" class="btn" data-profile-action="view-breeder" data-id="${b.id}">Public page</button>
+      </div>
+    </div>`;
+}
+
+// Для користувача без профілю заводчика: статус останньої заявки і історія
+function applicationBlockHtml(apps) {
+  const latest = apps[0];
+  const applyButton = (label) => `
+    <div class="profile-actions">
+      <button type="button" class="btn btn-primary" data-profile-action="apply">${label}</button>
+    </div>`;
+
+  let body;
+  if (!latest) {
+    body = `<p class="message">Want to sell kittens here? Apply to become a breeder. An administrator reviews every application.</p>${applyButton("Become a breeder")}`;
+  } else if (latest.status === "pending") {
+    body = `
+      <p class="notice notice-info">Your application is under review.</p>
+      <div class="profile-block">
+        ${applicationSummaryHtml(latest)}
+        <p class="message">Sent on ${escapeHtml(formatDate(latest.created_at))}</p>
+      </div>`;
+  } else if (latest.status === "rejected") {
+    body = `
+      <p class="notice notice-danger">Your last application was rejected.</p>
+      ${latest.admin_comment ? `<p><strong>Comment from the administrator:</strong> ${escapeHtml(latest.admin_comment)}</p>` : ""}
+      ${applyButton("Apply again")}`;
+  } else {
+    body = `<p class="notice notice-success">Your application was approved.</p>`;
+  }
+
+  const older = apps.slice(1);
+  const history = older.length
+    ? `<h4>Earlier applications</h4>
+       <ul class="app-history">${older.map((a) => `
+         <li>
+           <span class="status ${escapeHtml(a.status)}">${escapeHtml(APPLICATION_LABELS[a.status] ?? a.status)}</span>
+           ${escapeHtml(a.name)}, ${escapeHtml(formatDate(a.created_at))}
+           ${a.admin_comment ? `<p class="message">${escapeHtml(a.admin_comment)}</p>` : ""}
+         </li>`).join("")}
+       </ul>`
+    : "";
+
+  return `<section class="section-title">Breeder status</section>${body}${history}`;
+}
+
+function profileHtml(u, state, notice) {
+  const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ");
+  const role = u.is_staff ? "Administrator" : (ROLE_LABELS[u.role] ?? u.role);
+  let html = "";
+  if (notice) html += `<p class="notice notice-success" role="status">${escapeHtml(notice)}</p>`;
+  html += `
+    <p><strong>Username:</strong> ${escapeHtml(u.username)}</p>
+    <p><strong>Full name:</strong> ${fullName ? escapeHtml(fullName) : "not provided"}</p>
+    <p><strong>Email:</strong> ${u.email ? escapeHtml(u.email) : "not provided"}</p>
+    <p><strong>Role:</strong> ${escapeHtml(role)}</p>
+    ${u.date_joined ? `<p><strong>Registered:</strong> ${escapeHtml(formatDate(u.date_joined))}</p>` : ""}`;
+
+  if (state.error) {
+    html += `<p class="notice notice-warn">${escapeHtml(state.error)}</p>`;
+  } else if (u.breeder_id && state.breeder) {
+    html += breederBlockHtml(state.breeder);
+  } else {
+    html += applicationBlockHtml(state.applications);
+  }
+
+  if (u.is_staff) {
+    html += `
+      <section class="section-title">Administration</section>
+      <div class="profile-actions">
+        <button type="button" class="btn" data-profile-action="review">Review breeder applications</button>
+      </div>`;
+  }
+  return html;
+}
+
+async function openProfile(options = {}) {
+  const notice = options && typeof options.notice === "string" ? options.notice : "";
+  const dialog = $("profile-dialog");
   const details = $("profile-details");
-  details.textContent = "Loading...";
-  $("profile-dialog").showModal();
+  if (!dialog.open) {
+    details.textContent = "Loading...";
+    dialog.showModal();
+  }
   try {
     const u = await request("/users/me/", { base: AUTH_URL });
-    const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ");
-    details.innerHTML = `
-      <p><strong>Username:</strong> ${escapeHtml(u.username)}</p>
-      <p><strong>Full name:</strong> ${fullName ? escapeHtml(fullName) : "not provided"}</p>
-      <p><strong>Email:</strong> ${u.email ? escapeHtml(u.email) : "not provided"}</p>
-      ${u.date_joined ? `<p><strong>Registered:</strong> ${escapeHtml(new Date(u.date_joined).toLocaleDateString("en-US"))}</p>` : ""}`;
+    meCache = u; // свіжі дані: роль і breeder_id могли змінитися після схвалення заявки
     if (u.username) localStorage.setItem(USERNAME_KEY, u.username);
     renderAuth();
+
+    const state = { me: u, breeder: null, applications: [], error: "" };
+    try {
+      if (u.breeder_id) state.breeder = await api(`/breeders/me${SLASH}`);
+      else state.applications = await api(`/breeder-applications/me${SLASH}`);
+    } catch (err) {
+      if (err.status === 401) throw err;
+      state.error = `Could not load breeder information: ${formatErrors(err)}`;
+    }
+    profileState = state;
+    details.innerHTML = profileHtml(u, state, notice);
   } catch (err) {
     if (err instanceof TypeError) {
       details.textContent = "Could not connect to the server.";
     } else if (err.status === 401) {
-      $("profile-dialog").close();
+      dialog.close();
       clearSession();
       pendingAction = openProfile;
       openLoginDialog("Session expired. Please log in again.");
@@ -1091,6 +1247,279 @@ async function openProfile() {
     }
   }
 }
+
+$("profile-details").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-profile-action]");
+  if (!btn) return;
+  switch (btn.dataset.profileAction) {
+    case "apply":
+      openApplyDialog();
+      break;
+    case "edit-breeder":
+      openBreederEdit();
+      break;
+    case "view-breeder":
+      $("profile-dialog").close();
+      openBreeder(btn.dataset.id);
+      break;
+    case "review":
+      $("profile-dialog").close();
+      openReview();
+      break;
+  }
+});
+
+// ---------- Заявка на заводчика та редагування профілю заводчика ----------
+
+function breederFieldsHtml() {
+  const countries = COUNTRY_CODES
+    .map((code) => ({ code, name: countryLabel(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const options = `<option value="">Choose the country</option>` +
+    countries.map((c) => `<option value="${c.code}">${escapeHtml(c.name)}</option>`).join("");
+  return `
+    <label class="field">Name or cattery *
+      <input name="name" type="text" maxlength="150">
+      <small class="error" data-error-for="name"></small>
+    </label>
+    <label class="field">Country *
+      <select name="country_code">${options}</select>
+      <small class="error" data-error-for="country_code"></small>
+    </label>
+    <label class="field">City *
+      <input name="city" type="text" maxlength="150" autocomplete="address-level2">
+      <small class="error" data-error-for="city"></small>
+    </label>
+    <label class="field">Phone *
+      <input name="phone" type="tel" maxlength="20" autocomplete="tel">
+      <small class="error" data-error-for="phone"></small>
+    </label>
+    <label class="field">About <span class="hint">(optional, shown on your public page)</span>
+      <textarea name="description" rows="4"></textarea>
+      <small class="error" data-error-for="description"></small>
+    </label>`;
+}
+
+function validateBreeder(v) {
+  const errors = {};
+  if (!v.name.trim()) errors.name = "Enter a name.";
+  else if (v.name.length > 150) errors.name = "At most 150 characters.";
+
+  if (!v.country_code) errors.country_code = "Choose a country.";
+
+  if (!v.city.trim()) errors.city = "Enter a city.";
+  else if (v.city.length > 150) errors.city = "At most 150 characters.";
+
+  if (!v.phone.trim()) errors.phone = "Enter a phone number.";
+  else if (v.phone.length > 20) errors.phone = "At most 20 characters.";
+  else if (!/\d/.test(v.phone)) errors.phone = "Phone must contain digits.";
+
+  return errors;
+}
+
+function breederBody(v) {
+  return {
+    name: v.name.trim(),
+    country_code: v.country_code,
+    city: v.city.trim(),
+    phone: v.phone.trim(),
+    description: v.description.trim(),
+  };
+}
+
+// Спільна логіка для форми заявки й форми редагування профілю
+function setupBreederForm(formId, { send, onDone }) {
+  const form = $(formId);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearFormErrors(form);
+
+    const v = Object.fromEntries(new FormData(form).entries());
+    const errors = validateBreeder(v);
+    if (Object.keys(errors).length) {
+      for (const [name, text] of Object.entries(errors)) showFieldError(form, name, text);
+      return;
+    }
+
+    setBusy(form, true);
+    try {
+      await send(breederBody(v));
+      onDone();
+    } catch (err) {
+      if (err.status === 403) {
+        form.querySelector(".form-error").textContent = "You don't have permission to do this.";
+      } else {
+        showServerErrors(form, err);
+      }
+    } finally {
+      setBusy(form, false);
+    }
+  });
+}
+
+function initBreederForms() {
+  const html = breederFieldsHtml();
+  document.querySelectorAll("[data-breeder-fields]").forEach((el) => { el.innerHTML = html; });
+
+  setupBreederForm("apply-form", {
+    send: (body) => request(`/breeder-applications${SLASH}`, { method: "POST", body }),
+    onDone: () => {
+      $("apply-dialog").close();
+      openProfile({ notice: "Application sent. You will see the decision here." });
+    },
+  });
+
+  setupBreederForm("breeder-edit-form", {
+    send: (body) => request(`/breeders/me${SLASH}`, { method: "PATCH", body }),
+    onDone: () => {
+      $("breeder-edit-dialog").close();
+      breederPedigreesCache.clear();
+      loadBreederFilters();
+      openProfile({ notice: "Changes saved." });
+    },
+  });
+}
+
+async function openApplyDialog() {
+  const me = await loadMe();
+  if (me && me.breeder_id) { openProfile(); return; }
+
+  // Якщо заявка вже на розгляді, нову подати не можна: показуємо статус
+  try {
+    const apps = await api(`/breeder-applications/me${SLASH}`);
+    if (apps[0] && apps[0].status === "pending") {
+      openProfile({ notice: "You already have an application under review." });
+      return;
+    }
+  } catch (err) {
+    // не вдалося перевірити: сервер все одно відхилить дубль
+  }
+
+  const form = $("apply-form");
+  form.reset();
+  clearFormErrors(form);
+  $("apply-dialog").showModal();
+}
+
+function openBreederEdit() {
+  const b = profileState.breeder;
+  if (!b) return;
+  const form = $("breeder-edit-form");
+  clearFormErrors(form);
+  const country = b.country_code && typeof b.country_code === "object" ? b.country_code.code : b.country_code;
+  form.elements["name"].value = b.name ?? "";
+  form.elements["country_code"].value = country ?? "";
+  form.elements["city"].value = b.city ?? "";
+  form.elements["phone"].value = b.phone ?? "";
+  form.elements["description"].value = b.description ?? "";
+  $("breeder-edit-dialog").showModal();
+}
+
+// ---------- Адмін: розгляд заявок ----------
+
+function setPendingCount(n) {
+  const el = $("review-count");
+  el.textContent = String(n);
+  el.hidden = n === 0;
+}
+
+async function refreshPendingCount() {
+  try {
+    const items = await api(`/breeder-applications/pending${SLASH}`);
+    setPendingCount(items.length);
+  } catch (err) {
+    // лічильник не критичний
+  }
+}
+
+// Показує або ховає елементи залежно від ролі користувача
+async function updateRoleUI() {
+  const me = await loadMe();
+  const isBreeder = Boolean(me && me.breeder_id);
+  const isStaff = Boolean(me && me.is_staff);
+  document.querySelectorAll("[data-apply]").forEach((el) => { el.hidden = isBreeder; });
+  $("review-btn").hidden = !isStaff;
+  if (isStaff) refreshPendingCount();
+}
+
+function reviewCardHtml(a) {
+  const place = placeHtml(a);
+  return `
+    <article class="review-card" data-id="${a.id}">
+      <div class="review-head">
+        <h3>${escapeHtml(a.name)}</h3>
+        <span class="status pending">${escapeHtml(APPLICATION_LABELS.pending)}</span>
+      </div>
+      ${place ? `<p class="review-meta">${place}</p>` : ""}
+      <p class="review-meta">Phone: ${escapeHtml(a.phone)}</p>
+      <p class="review-meta">${a.username ? `Applicant: ${escapeHtml(a.username)}, ` : ""}sent on ${escapeHtml(formatDate(a.created_at))}</p>
+      ${a.description ? `<p>${escapeHtml(a.description)}</p>` : `<p class="message">No description.</p>`}
+      <label class="field">Comment for the applicant <span class="hint">(shown if you reject)</span>
+        <textarea rows="2"></textarea>
+      </label>
+      <p class="form-error" role="alert"></p>
+      <div class="review-actions">
+        <button type="button" class="btn btn-primary" data-review-action="approve">Approve</button>
+        <button type="button" class="btn btn-danger" data-review-action="reject">Reject</button>
+      </div>
+    </article>`;
+}
+
+async function loadPendingApplications(notice = "") {
+  const list = $("review-list");
+  const message = $("review-message");
+  if (!notice) message.textContent = "Loading...";
+  try {
+    const items = await api(`/breeder-applications/pending${SLASH}`);
+    setPendingCount(items.length);
+    const empty = items.length ? "" : "No applications are waiting for review.";
+    message.textContent = [notice, empty].filter(Boolean).join(" ");
+    list.innerHTML = items.map(reviewCardHtml).join("");
+  } catch (err) {
+    list.innerHTML = "";
+    message.textContent = `Could not load applications: ${formatErrors(err)}`;
+  }
+}
+
+function openReview() {
+  $("review-dialog").showModal();
+  loadPendingApplications();
+}
+
+$("review-list").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-review-action]");
+  if (!btn) return;
+  const card = btn.closest(".review-card");
+  const action = btn.dataset.reviewAction;
+  const errorEl = card.querySelector(".form-error");
+  errorEl.textContent = "";
+
+  if (action === "approve" && !confirm("Approve this application? A breeder profile will be created for the applicant.")) return;
+
+  const buttons = card.querySelectorAll("button");
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    const body = action === "reject"
+      ? { admin_comment: card.querySelector("textarea").value.trim() }
+      : undefined;
+    await request(`/breeder-applications/${card.dataset.id}/${action}${SLASH}`, { method: "POST", body });
+    breederPedigreesCache.clear();
+    if (action === "approve") loadBreederFilters(); // новий заводчик з'явиться у фільтрах
+    loadPendingApplications(action === "approve"
+      ? "Application approved. The breeder profile was created."
+      : "Application rejected.");
+  } catch (err) {
+    if (err.status === 409) {
+      // заявку вже опрацьовано (наприклад, іншим адміном): оновлюємо список
+      loadPendingApplications(err.message);
+    } else {
+      errorEl.textContent = err instanceof TypeError
+        ? "Could not connect to the server."
+        : formatErrors(err);
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  }
+});
 
 // ---------- Підтвердження пошти ----------
 
@@ -1272,9 +1701,28 @@ $("open-login").addEventListener("click", () => {
 // Закрили вікно логіну вручну — повертатися нікуди
 $("login-dialog").addEventListener("close", () => { pendingAction = null; });
 $("open-register").addEventListener("click", openRegisterDialog);
-$("hero-register").addEventListener("click", openRegisterDialog);
+// Registered / logged-in: відкриваємо форму заявки; гість спершу реєструється
+document.querySelectorAll("[data-apply]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (tokens.access) {
+      openApplyDialog();
+    } else {
+      pendingAction = openApplyDialog;
+      openRegisterDialog();
+    }
+  });
+});
+// Закрили реєстрацію вручну — відкладену дію скасовуємо (крім переходу на логін)
+$("register-dialog").addEventListener("close", () => {
+  if ($("register-dialog").returnValue !== "switch") pendingAction = null;
+});
+$("switch-to-login").addEventListener("click", () => {
+  $("register-dialog").close("switch");
+  openLoginDialog();
+});
+$("review-btn").addEventListener("click", openReview);
 $("logout-btn").addEventListener("click", () => {
-  $("profile-dialog").close();
+  ["profile-dialog", "review-dialog", "apply-dialog", "breeder-edit-dialog"].forEach((id) => $(id).close());
   logout();
 });
 $("profile-btn").addEventListener("click", () =>
@@ -1393,6 +1841,7 @@ $("dialog-close").addEventListener("click", () => $("cat-dialog").close());
 $("cat-dialog").addEventListener("close", () => { catHistory = []; currentCatId = null; catDialogOriginBreederId = null; });
 $("breeder-dialog-close").addEventListener("click", () => $("breeder-dialog").close());
 
+initBreederForms();
 renderAuth();
 loadBreeds();
 loadBreederFilters();

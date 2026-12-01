@@ -172,6 +172,10 @@ body {
 .status.sold      { color: #b5483a; background: #fde3de; }
 .status.not_for_sale { color: #5b4fc4; background: #ece9ff; }
 
+.status.pending   { color: #a8731a; background: #fff1d6; }
+.status.approved  { color: #2a7f5b; background: var(--mint); }
+.status.rejected  { color: #b5483a; background: #fde3de; }
+
 :focus-visible { outline: 3px solid var(--accent-2); outline-offset: 2px; }
 
 .pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1.5rem; color: var(--muted); }
@@ -211,14 +215,15 @@ dialog .card img { height: 140px; }
 
 /* Форми */
 .field { display: block; margin-bottom: .9rem; font-size: .95rem; font-weight: 600; }
-.field input {
+.field input, .field select, .field textarea {
   display: block; width: 100%; margin-top: .25rem; font: inherit; font-weight: 400;
   padding: .55rem .8rem; border: 1px solid var(--border); border-radius: 12px;
   background: var(--surface); color: var(--text);
   transition: border-color .15s, box-shadow .15s;
 }
-.field input:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-soft); }
-.field input.invalid { border-color: var(--danger); }
+.field textarea { resize: vertical; min-height: 5.5rem; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field input.invalid, .field select.invalid, .field textarea.invalid { border-color: var(--danger); }
 .hint { color: var(--muted); font-size: .8rem; font-weight: 400; }
 .error { display: block; min-height: 1em; margin-top: .2rem; color: var(--danger); font-size: .85rem; font-weight: 400; }
 .form-error { color: var(--danger); margin: 0 0 .75rem; }
@@ -372,3 +377,54 @@ dialog .card img { height: 140px; }
 .pedigree > .pedigree-node:focus-visible,
 .pedigree-root:focus,
 .pedigree-root:focus-visible { outline: none; }
+
+
+/* ---------- Заявки на статус заводчика ---------- */
+
+.page-actions { margin-top: 1rem; }
+.switch-auth { margin: .9rem 0 0; text-align: center; color: var(--muted); font-size: .95rem; }
+
+.btn-danger { color: var(--danger); border-color: #efc4be; }
+.btn-danger:hover { border-color: var(--danger); box-shadow: none; }
+
+/* Лічильник заявок на кнопці адміна */
+.badge {
+  display: inline-block; min-width: 1.35rem; padding: 0 .4rem; margin-left: .15rem;
+  border-radius: 999px; background: var(--danger); color: #fff;
+  font-size: .8rem; font-weight: 800; line-height: 1.35rem; text-align: center;
+}
+
+/* Профіль */
+#profile-dialog { width: min(640px, 94vw); }
+.profile-block {
+  padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.profile-block h3 { margin: 0 0 .35rem; }
+.profile-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+
+/* Повідомлення-блоки */
+.notice {
+  margin: .75rem 0; padding: .6rem .9rem; border-radius: 12px;
+  border: 1px solid transparent; font-weight: 600;
+}
+.notice-info    { background: var(--sky);  border-color: #bcd6f6; color: #254e86; }
+.notice-success { background: var(--mint); border-color: #b4e3d0; color: #226548; }
+.notice-warn    { background: #fff1d6;     border-color: #f1d9a6; color: #85591a; }
+.notice-danger  { background: #fde3de;     border-color: #f1bdb5; color: #9b3a2d; }
+
+.app-history { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.app-history li { padding: .6rem .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.app-history .message { margin: .25rem 0 0; font-size: .9rem; }
+
+/* Панель адміна */
+.review-list { display: grid; gap: 1rem; margin-top: 1rem; }
+.review-card {
+  padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.review-head h3 { margin: 0; }
+.review-meta { margin: .15rem 0; color: var(--muted); font-size: .95rem; }
+.review-card .field { margin: .75rem 0 .5rem; }
+.review-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
