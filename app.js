@@ -256,9 +256,13 @@ function formatErrors(err) {
 async function loadBreeds() {
   try {
     const breeds = await api(`/breeds${SLASH}`);
-    $("filter-breed").innerHTML =
-      `<option value="">All breeds</option>` +
-      breeds.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
+    const breedOptions = breeds
+      .map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`)
+      .join("");
+    $("filter-breed").innerHTML = `<option value="">All breeds</option>` + breedOptions;
+    if ($("ai-match-breed")) {
+      $("ai-match-breed").innerHTML = `<option value="">Any breed</option>` + breedOptions;
+    }
   } catch (err) {
     console.error("Could not load breeds:", err.message);
   }
@@ -271,18 +275,29 @@ async function loadBreederFilters() {
       `<option value="">All breeders</option>` +
       breeders.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
 
-    // Унікальні країни заводчиків: value = код (UA), текст = назва (Ukraine)
+    // Країни приходять або рядком ("UA"), або об'єктом {code, name}
     const byCode = new Map();
+    const regionNames = typeof Intl !== "undefined" && Intl.DisplayNames
+      ? new Intl.DisplayNames(["en"], { type: "region" })
+      : null;
     breeders.forEach((b) => {
-      const c = b.country_code;
-      if (c && c.code) byCode.set(c.code, c.name || c.code);
+      const value = b.country_code;
+      const code = typeof value === "string" ? value : value?.code;
+      if (!code) return;
+      let name = typeof value === "object" && value.name ? value.name : code;
+      if (name === code && regionNames) {
+        try { name = regionNames.of(code) ?? code; } catch (e) { /* невідомий код лишаємо як є */ }
+      }
+      byCode.set(code, name);
     });
     const countries = [...byCode].sort((a, b) => a[1].localeCompare(b[1]));
-    $("filter-country").innerHTML =
-      `<option value="">All countries</option>` +
-      countries
-        .map(([code, name]) => `<option value="${escapeHtml(code)}">${escapeHtml(name)}</option>`)
-        .join("");
+    const countryOptions = countries
+      .map(([code, name]) => `<option value="${escapeHtml(code)}">${escapeHtml(name)}</option>`)
+      .join("");
+    $("filter-country").innerHTML = `<option value="">All countries</option>` + countryOptions;
+    if ($("ai-match-country")) {
+      $("ai-match-country").innerHTML = `<option value="">Any country</option>` + countryOptions;
+    }
   } catch (err) {
     console.error("Could not load breeders for filters:", err.message);
   }
@@ -364,6 +379,104 @@ async function loadCats(page = 1) {
     $("pagination").hidden = true;
     message.textContent = `Could not load cats: ${formatErrors(err)}`;
   }
+}
+
+// ---------- AI Smart Match ----------
+
+function matchCardHtml(match) {
+  const cat = match.cat;
+  const reasons = (match.reasons ?? []).length
+    ? `<ul class="match-reasons">${match.reasons
+        .map((reason) => `<li>${escapeHtml(reason)}</li>`)
+        .join("")}</ul>`
+    : "";
+  return `
+    <article class="card" data-id="${cat.id}" tabindex="0">
+      <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
+      <h3>${escapeHtml(cat.name)}</h3>
+      ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
+      <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
+      ${priceHtml(cat)}
+      ${reasons}
+    </article>`;
+}
+
+function setAiMatchMessage(text) {
+  const el = $("ai-match-message");
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+let aiMatchBusy = false;
+
+async function findMatches(e) {
+  e.preventDefault();
+  if (aiMatchBusy) return;
+
+  const form = $("ai-match-form");
+  clearFormErrors(form);
+
+  const preferences = form.elements.preferences.value.trim();
+  if (!preferences) {
+    showFieldError(form, "preferences", "Describe what you are looking for.");
+    return;
+  }
+  const body = { preferences };
+
+  const breedId = form.elements.breed_id.value;
+  if (breedId !== "") body.breed_id = Number(breedId);
+
+  const sex = form.elements.sex.value;
+  if (sex) body.sex = sex;
+
+  const maxPrice = form.elements.max_price.value.trim();
+  if (maxPrice !== "") {
+    const value = Number(maxPrice);
+    if (!Number.isInteger(value) || value < 0) {
+      showFieldError(form, "max_price", "Enter a non-negative whole number.");
+      return;
+    }
+    body.max_price = value;
+  }
+
+  const countryCode = form.elements.country_code.value.trim().toUpperCase();
+  if (countryCode) body.country_code = countryCode;
+
+  const submit = $("ai-match-submit");
+  aiMatchBusy = true;
+  submit.disabled = true;
+  submit.textContent = "Searching...";
+  $("ai-match-results").innerHTML = "";
+  setAiMatchMessage("Looking for the perfect match...");
+
+  try {
+    const data = await request("/ai/match/", { method: "POST", body, auth: false });
+    const matches = data.matches ?? [];
+    if (!matches.length) {
+      setAiMatchMessage("No cats matched your preferences. Try changing the filters.");
+      return;
+    }
+    setAiMatchMessage(`Found ${data.count ?? matches.length} ${matches.length === 1 ? "match" : "matches"}.`);
+    $("ai-match-results").innerHTML = matches.map(matchCardHtml).join("");
+  } catch (err) {
+    setAiMatchMessage("");
+    if (err.status === 429) {
+      form.querySelector(".form-error").textContent = "Too many requests. Please try again in a minute.";
+    } else if (err.status === 503) {
+      form.querySelector(".form-error").textContent = "AI match is temporarily unavailable. Please try again later.";
+    } else {
+      showServerErrors(form, err);
+    }
+  } finally {
+    aiMatchBusy = false;
+    submit.disabled = false;
+    submit.textContent = "Find a cat";
+  }
+}
+
+function openCatFromMatch(e) {
+  const card = e.target.closest(".card");
+  if (card) openCat(card.dataset.id, { reset: true });
 }
 
 async function openCat(id, options = {}) {
@@ -933,7 +1046,7 @@ async function logout() {
 
 function clearFormErrors(form) {
   form.querySelectorAll(".error").forEach((el) => (el.textContent = ""));
-  form.querySelectorAll("input").forEach((el) => el.classList.remove("invalid"));
+  form.querySelectorAll("input, textarea, select").forEach((el) => el.classList.remove("invalid"));
   form.querySelector(".form-error").textContent = "";
 }
 
@@ -1335,6 +1448,13 @@ $("filter-reset").addEventListener("click", () => {
   $("filter-order").value = "desc";
   $("filter-limit").value = "10";
   loadCats(1);
+});
+
+// Події AI Smart Match
+$("ai-match-form").addEventListener("submit", findMatches);
+$("ai-match-results").addEventListener("click", openCatFromMatch);
+$("ai-match-results").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") openCatFromMatch(e);
 });
 
 $("cats").addEventListener("click", (e) => {
