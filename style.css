@@ -450,6 +450,34 @@ dialog .card img { height: 140px; }
 .app-history li { padding: .6rem .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .app-history .message { margin: .25rem 0 0; font-size: .9rem; }
 
+/* Керування котами заводчика */
+.my-cats-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem;
+}
+.my-cats-head h2 { margin: 0; }
+.my-cats { display: grid; gap: .75rem; margin-top: .75rem; }
+.my-cat {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto;
+  align-items: center; gap: .75rem; padding: .6rem .75rem;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.my-cat img { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; }
+.my-cat-info { display: grid; gap: .1rem; min-width: 0; }
+.my-cat-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-cat-info span { color: var(--muted); font-size: .85rem; }
+.my-cat-info .price { color: var(--accent); font-weight: 700; }
+.my-cat-status { margin: 0; min-width: 9rem; font-size: .8rem; }
+.my-cat-status select { margin-top: .15rem; padding: .35rem .5rem; }
+.my-cat-actions { display: flex; gap: .4rem; }
+.my-cat-actions .btn { padding: .4rem .7rem; font-size: .8rem; }
+@media (max-width: 640px) {
+  .my-cat { grid-template-columns: 48px minmax(0, 1fr); }
+  .my-cat img { width: 48px; height: 48px; }
+  .my-cat-status, .my-cat-actions { grid-column: 1 / -1; }
+  .my-cat-actions { justify-content: flex-end; }
+}
+
 /* Панель адміна */
 .review-list { display: grid; gap: 1rem; margin-top: 1rem; }
 .review-card {

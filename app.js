@@ -27,6 +27,11 @@ function escapeHtml(value) {
   return div.innerHTML;
 }
 
+// Значення для атрибутів (HTML не екранує лапки всередині текстового вузла)
+function escapeAttr(value) {
+  return escapeHtml(value).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 // ISO 3166-1 alpha-2: коди для списку країн у формах (бекенд приймає саме код)
 const COUNTRY_CODES = (
   "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
@@ -179,25 +184,31 @@ const api = (path) => request(path);
 let meCache = null;
 let mePromise = null;
 let allCatsCache = null;
+let breedsCache = null;
+let breedersForFormCache = null;
 const breederPedigreesCache = new Map();
 let currentCatId = null;
 let currentBreederId = null;
 let catHistory = [];
 let catDialogOriginBreederId = null;
+let catsPage = 1;
 
 async function loadMe() {
   if (!tokens.access) { meCache = null; return null; }
   if (meCache) return meCache;
   if (mePromise) return mePromise;
-  mePromise = request("/users/me/", { base: AUTH_URL })
-    .then((data) => { meCache = data; return data; })
-    .catch(() => { meCache = null; return null; })
-    .finally(() => { mePromise = null; });
-  return mePromise;
-}
-
-function canEditParents(me) {
-  return Boolean(me && (me.is_staff || me.breeder_id));
+  const pending = request("/users/me/", { base: AUTH_URL })
+    .then((data) => {
+      if (mePromise !== pending) return meCache;
+      meCache = data;
+      return data;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (mePromise === pending) mePromise = null;
+    });
+  mePromise = pending;
+  return pending;
 }
 
 async function loadAllCats() {
@@ -206,7 +217,7 @@ async function loadAllCats() {
   let page = 1;
   let total = Infinity;
   const items = [];
-  while (items.length < total && page <= 20) {
+  while (items.length < total) {
     const data = await api(`/cats${SLASH}?page=${page}&limit=${limit}&sort_by=created_at&order=desc`);
     const pageItems = Array.isArray(data) ? data : (data.items ?? []);
     items.push(...pageItems);
@@ -285,6 +296,7 @@ function formatErrors(err) {
 async function loadBreeds() {
   try {
     const breeds = await api(`/breeds${SLASH}`);
+    breedsCache = breeds;
     const breedOptions = breeds
       .map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`)
       .join("");
@@ -300,6 +312,7 @@ async function loadBreeds() {
 async function loadBreederFilters() {
   try {
     const breeders = await api(`/breeders${SLASH}`);
+    breedersForFormCache = breeders;
     $("filter-breeder").innerHTML =
       `<option value="">All breeders</option>` +
       breeders.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
@@ -358,6 +371,7 @@ async function loadCats(page = 1) {
     return;
   }
 
+  catsPage = page;
   message.textContent = "Loading...";
   container.innerHTML = "";
 
@@ -382,6 +396,10 @@ async function loadCats(page = 1) {
   try {
     const data = await api(`/cats${SLASH}?${params}`);
     const allCats = data.items ?? data; // працює і з пагінацією, і зі звичайним масивом
+    if (data.items && page > 1 && !allCats.length) {
+      const lastPage = Math.max(1, Math.ceil(data.total / Number(params.get("limit"))));
+      if (lastPage < page) return loadCats(lastPage);
+    }
     // За замовчуванням приховуємо проданих; показуємо їх лише за явного вибору Status: Sold
     const statusFilter = $("filter-status").value;
     const hidden = ["sold", "not_for_sale"];
@@ -532,9 +550,14 @@ async function openCat(id, options = {}) {
     const breederPlace = [cat.breeder.city, breederCountry].filter(Boolean).map(escapeHtml).join(", ");
     const me = await loadMe();
     if (currentCatId !== id) return;
-    const showForm = canEditParents(me);
+    const canManage = Boolean(me?.is_staff);
+    const showActions = catHistory.length || catDialogOriginBreederId || canManage;
     details.innerHTML = `
-      ${catHistory.length || catDialogOriginBreederId ? `<div class="dialog-actions"><button type="button" class="btn" id="cat-back">${catHistory.length ? "← Back" : "← Back to breeder"}</button></div>` : ""}
+      ${showActions ? `<div class="dialog-actions">
+        ${catHistory.length || catDialogOriginBreederId ? `<button type="button" class="btn" id="cat-back">${catHistory.length ? "← Back" : "← Back to breeder"}</button>` : ""}
+        ${canManage ? `<button type="button" class="btn" id="cat-edit">Edit cat</button>
+        <button type="button" class="btn btn-danger" id="cat-delete">Delete</button>` : ""}
+      </div>` : ""}
       <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
       <h2>${escapeHtml(cat.name)}</h2>
       <p>Breed: ${escapeHtml(cat.breed.name)}</p>
@@ -548,16 +571,16 @@ async function openCat(id, options = {}) {
       <div id="cat-pedigree" class="pedigree">Loading...</div>
       <section class="section-title">Siblings</section>
       <div id="cat-siblings" class="grid">Loading...</div>
-      ${showForm ? `<section class="section-title">Edit parents</section>
+      ${canManage ? `<section class="section-title">Edit parents</section>
       <form id="cat-parent-form" class="parent-form" novalidate>
         <p class="form-error" id="cat-parent-form-error" role="alert"></p>
         <label class="field">Mother
           <select name="mother_id" disabled><option value="">Loading cats...</option></select>
-          <small class="error" data-error-for="mother"></small>
+          <small class="error" data-error-for="mother_id"></small>
         </label>
         <label class="field">Father
           <select name="father_id" disabled><option value="">Loading cats...</option></select>
-          <small class="error" data-error-for="father"></small>
+          <small class="error" data-error-for="father_id"></small>
         </label>
         <button type="submit" class="btn btn-primary btn-block" disabled>Save parents</button>
       </form>` : ""}`;
@@ -581,9 +604,13 @@ async function openCat(id, options = {}) {
         }
       };
     }
+    const editBtn = $("cat-edit");
+    if (editBtn) editBtn.onclick = () => openCatForm(cat.id);
+    const deleteBtn = $("cat-delete");
+    if (deleteBtn) deleteBtn.onclick = () => deleteCat(cat.id, cat.name);
     loadCatPedigree(id);
     loadSiblings(id, cat.breeder ? cat.breeder.id : null);
-    if (showForm) setupParentForm(id, cat);
+    if (canManage) setupParentForm(id, cat);
   } catch (err) {
     if (currentCatId === id) details.textContent = `Could not load cat: ${err.message}`;
   }
@@ -762,6 +789,313 @@ async function handleParentSubmit(e) {
     }
   } finally {
     setBusy(form, false);
+  }
+}
+
+// ---------- CRUD котів заводчика ----------
+
+function statusOptionsHtml(selected) {
+  return Object.entries(STATUS_LABELS)
+    .map(([value, label]) =>
+      `<option value="${value}"${value === selected ? " selected" : ""}>${escapeHtml(label)}</option>`)
+    .join("");
+}
+
+function optionsHtml(items, valueOf, labelOf, selected, placeholder) {
+  const head = placeholder != null
+    ? `<option value="">${escapeHtml(placeholder)}</option>`
+    : "";
+  return head + items.map((item) => {
+    const value = valueOf(item);
+    const selectedAttr = String(value) === String(selected ?? "") ? " selected" : "";
+    return `<option value="${escapeAttr(value)}"${selectedAttr}>${escapeHtml(labelOf(item))}</option>`;
+  }).join("");
+}
+
+function todayIso() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function catFieldsHtml(cat, { selectBreeder, breeds, breeders, cats }) {
+  const selectedBreed = cat?.breed?.id ?? "";
+  const selectedMother = cat?.mother?.id ?? "";
+  const selectedFather = cat?.father?.id ?? "";
+  const selectedBreeder = cat?.breeder?.id ?? "";
+  const status = cat?.status ?? "available";
+  const mothers = cats.filter((c) => c.sex === "female" && (!cat || c.id !== cat.id));
+  const fathers = cats.filter((c) => c.sex === "male" && (!cat || c.id !== cat.id));
+
+  const breederField = selectBreeder
+    ? `<label class="field">Breeder *
+        <select name="breeder_id">
+          ${optionsHtml(breeders, (b) => b.id, (b) => b.name, selectedBreeder, "Choose a breeder")}
+        </select>
+        <small class="error" data-error-for="breeder_id"></small>
+      </label>`
+    : "";
+
+  return `
+    ${breederField}
+    <label class="field">Name *
+      <input name="name" type="text" maxlength="100" value="${escapeAttr(cat?.name ?? "")}">
+      <small class="error" data-error-for="name"></small>
+    </label>
+    <label class="field">Sex *
+      <select name="sex">
+        <option value="">Choose sex</option>
+        <option value="female"${cat?.sex === "female" ? " selected" : ""}>Female</option>
+        <option value="male"${cat?.sex === "male" ? " selected" : ""}>Male</option>
+      </select>
+      <small class="error" data-error-for="sex"></small>
+    </label>
+    <label class="field">Breed *
+      <select name="breed_id">
+        ${optionsHtml(breeds, (b) => b.id, (b) => b.name, selectedBreed, "Choose a breed")}
+      </select>
+      <small class="error" data-error-for="breed_id"></small>
+    </label>
+    <label class="field">Date of birth *
+      <input name="birth_date" type="date" max="${todayIso()}" value="${escapeAttr(cat?.birth_date ?? "")}">
+      <small class="error" data-error-for="birth_date"></small>
+    </label>
+    <label class="field">Status *
+      <select name="status">${statusOptionsHtml(status)}</select>
+      <small class="error" data-error-for="status"></small>
+    </label>
+    <label class="field">Price, UAH <span class="hint">(required unless “Not for sale”)</span>
+      <input name="price" type="number" min="0" step="1" value="${cat?.price == null ? "" : escapeAttr(cat.price)}">
+      <small class="error" data-error-for="price"></small>
+    </label>
+    <label class="field">Photo URL *
+      <input name="photo_url" type="url" maxlength="200" placeholder="https://..." value="${escapeAttr(cat?.photo_url ?? "")}">
+      <small class="error" data-error-for="photo_url"></small>
+    </label>
+    <label class="field">Description
+      <textarea name="description" rows="4">${escapeHtml(cat?.description ?? "")}</textarea>
+      <small class="error" data-error-for="description"></small>
+    </label>
+    <label class="field">Mother
+      <select name="mother_id">
+        ${optionsHtml(mothers, (c) => c.id, (c) => `${c.name} (${c.breed?.name ?? ""})`, selectedMother, "None")}
+      </select>
+      <small class="error" data-error-for="mother_id"></small>
+    </label>
+    <label class="field">Father
+      <select name="father_id">
+        ${optionsHtml(fathers, (c) => c.id, (c) => `${c.name} (${c.breed?.name ?? ""})`, selectedFather, "None")}
+      </select>
+      <small class="error" data-error-for="father_id"></small>
+    </label>`;
+}
+
+function validateCat(v, selectBreeder) {
+  const errors = {};
+  const name = v.name.trim();
+  if (!name) errors.name = "Enter a name.";
+  else if (name.length > 100) errors.name = "At most 100 characters.";
+
+  if (!["female", "male"].includes(v.sex)) errors.sex = "Choose sex.";
+  if (!v.breed_id) errors.breed_id = "Choose a breed.";
+
+  if (!v.birth_date) errors.birth_date = "Choose the date of birth.";
+  else if (v.birth_date > todayIso()) errors.birth_date = "Birth date cannot be in the future.";
+
+  if (!Object.keys(STATUS_LABELS).includes(v.status)) errors.status = "Choose a status.";
+
+  const rawPrice = v.price.trim();
+  if (rawPrice === "") {
+    if (v.status !== "not_for_sale") errors.price = "Enter a price for cats that are for sale.";
+  } else {
+    const price = Number(rawPrice);
+    if (!Number.isInteger(price) || price < 0) errors.price = "Enter a non-negative whole number.";
+  }
+
+  const photo = v.photo_url.trim();
+  if (!photo) errors.photo_url = "Enter a photo URL.";
+  else if (!/^https?:\/\/.+/i.test(photo)) {
+    errors.photo_url = "Enter a full URL starting with http:// or https://.";
+  }
+
+  if (selectBreeder && !v.breeder_id) errors.breeder_id = "Choose a breeder.";
+  if (v.mother_id && v.father_id && v.mother_id === v.father_id) {
+    errors.father_id = "Mother and father must be different cats.";
+  }
+  return errors;
+}
+
+function catBody(v, selectBreeder) {
+  const body = {
+    name: v.name.trim(),
+    sex: v.sex,
+    breed_id: Number(v.breed_id),
+    birth_date: v.birth_date,
+    price: v.price.trim() === "" ? null : Number(v.price),
+    description: v.description.trim(),
+    photo_url: v.photo_url.trim(),
+    status: v.status,
+    mother_id: v.mother_id ? Number(v.mother_id) : null,
+    father_id: v.father_id ? Number(v.father_id) : null,
+  };
+  if (selectBreeder) body.breeder_id = Number(v.breeder_id);
+  return body;
+}
+
+function invalidateCatCaches() {
+  allCatsCache = null;
+  breederPedigreesCache.clear();
+}
+
+async function refreshAfterCatChange(catId, { deleted = false, notice = "" } = {}) {
+  invalidateCatCaches();
+
+  if (!$("view-my-cats").hidden) await loadMyCats(notice);
+  if (!$("view-cats").hidden) await loadCats(catsPage);
+  else catsLoaded = false;
+  if (!deleted && $("cat-dialog").open && String(currentCatId) === String(catId)) {
+    await openCat(catId, { push: false });
+  }
+  if ($("breeder-dialog").open && currentBreederId) {
+    await openBreeder(currentBreederId);
+  }
+}
+
+async function openCatForm(catId = null, { own = false, status } = {}) {
+  const me = await loadMe();
+  if (!me || (own ? !me.breeder_id : !me.is_staff)) return;
+  const selectBreeder = !own;
+
+  let cat = null;
+  if (catId != null) {
+    try {
+      cat = await api(`/cats/${catId}${SLASH}`);
+    } catch (err) {
+      alert(`Could not load the cat: ${formatErrors(err)}`);
+      return;
+    }
+    if (own && cat.breeder?.id !== me.breeder_id) {
+      alert("You can only edit your own cats.");
+      return;
+    }
+  }
+
+  try {
+    if (!breedsCache) await loadBreeds();
+    if (!breedsCache) throw new Error("Could not load breeds.");
+    if (selectBreeder && !breedersForFormCache) await loadBreederFilters();
+    if (selectBreeder && !breedersForFormCache) throw new Error("Could not load breeders.");
+    const cats = await loadAllCats();
+    if (meCache?.id !== me.id || (own && $("view-my-cats").hidden)) return;
+
+    const dialog = $("cat-form-dialog");
+    if (dialog.open) return;
+    const form = $("cat-form");
+    form.dataset.catId = cat ? String(cat.id) : "";
+    form.dataset.userId = String(me.id);
+    form.dataset.own = String(own);
+    $("cat-form-title").textContent = cat ? "Edit cat" : "Add a cat";
+    $("cat-form-fields").innerHTML = catFieldsHtml(cat, {
+      selectBreeder,
+      breeds: breedsCache ?? [],
+      breeders: breedersForFormCache ?? [],
+      cats,
+    });
+    clearFormErrors(form);
+    if (status) {
+      form.elements.status.value = status;
+      showFieldError(form, "price", "Enter a price to change the status.");
+    }
+    form.onsubmit = handleCatFormSubmit;
+    dialog.showModal();
+  } catch (err) {
+    alert(`Could not prepare the form: ${formatErrors(err)}`);
+  }
+}
+
+async function handleCatFormSubmit(e) {
+  e.preventDefault();
+  const form = e.currentTarget;
+  clearFormErrors(form);
+
+  const me = await loadMe();
+  if (!me || String(me.id) !== form.dataset.userId) return;
+  const own = form.dataset.own === "true";
+  if (own ? !me.breeder_id : !me.is_staff) return;
+  const selectBreeder = !own;
+
+  const v = Object.fromEntries(new FormData(form).entries());
+  const errors = validateCat(v, selectBreeder);
+  if (Object.keys(errors).length) {
+    for (const [name, text] of Object.entries(errors)) showFieldError(form, name, text);
+    return;
+  }
+
+  const catId = form.dataset.catId;
+  const payload = catBody(v, selectBreeder);
+  if (own && me.is_staff && !catId) payload.breeder_id = me.breeder_id;
+  setBusy(form, true);
+  try {
+    const data = await request(catId ? `/cats/${catId}${SLASH}` : `/cats${SLASH}`, {
+      method: catId ? "PATCH" : "POST",
+      body: payload,
+    });
+    const savedId = catId ? Number(catId) : data.id;
+    $("cat-form-dialog").close();
+    const notice = catId ? "Cat saved." : "Cat added.";
+    if ($("profile-dialog").open) await openProfile({ notice });
+    await refreshAfterCatChange(savedId, { notice });
+  } catch (err) {
+    if (err.status === 403) {
+      form.querySelector(".form-error").textContent = "You don't have permission to change this cat.";
+    } else {
+      showServerErrors(form, err);
+    }
+  } finally {
+    setBusy(form, false);
+  }
+}
+
+async function deleteCat(catId, name = "this cat") {
+  if (!confirm(`Delete "${name}"? The cat will be removed from the catalogue and from family trees.`)) return;
+  try {
+    await request(`/cats/${catId}${SLASH}`, { method: "DELETE" });
+    if ($("cat-dialog").open && String(currentCatId) === String(catId)) {
+      $("cat-dialog").close();
+    }
+    await refreshAfterCatChange(Number(catId), { deleted: true, notice: `"${name}" was deleted.` });
+  } catch (err) {
+    alert(`Could not delete the cat: ${formatErrors(err)}`);
+  }
+}
+
+async function changeCatStatus(select) {
+  const catId = select.dataset.catStatus;
+  const cat = myCats.find((c) => String(c.id) === catId);
+  if (!cat) return;
+
+  const previous = cat.status;
+  const next = select.value;
+  if (next === previous) return;
+
+  if (next !== "not_for_sale" && cat.price == null) {
+    select.value = previous;
+    openCatForm(catId, { own: true, status: next });
+    return;
+  }
+
+  select.disabled = true;
+  try {
+    await request(`/cats/${catId}${SLASH}`, { method: "PATCH", body: { status: next } });
+    await refreshAfterCatChange(Number(catId), {
+      notice: `"${cat.name}" is now ${STATUS_LABELS[next] ?? next}.`,
+    });
+  } catch (err) {
+    select.value = previous;
+    alert(`Could not change the status: ${formatErrors(err)}`);
+  } finally {
+    select.disabled = false;
   }
 }
 
@@ -1048,7 +1382,16 @@ function renderAuth() {
 function clearSession() {
   tokens.clear();
   meCache = null;
+  mePromise = null;
   allCatsCache = null;
+  $("my-cats-tab").hidden = true;
+  $("cat-form-dialog").close();
+  myCatsRequest += 1;
+  myCats = [];
+  $("my-cats-list").replaceChildren();
+  $("my-cats-message").textContent = "";
+  $("add-my-cat").disabled = true;
+  if (!$("view-my-cats").hidden) showView("home");
   renderAuth();
 }
 
@@ -1118,12 +1461,16 @@ function showServerErrors(form, err) {
     return;
   }
 
+  // Сервер інколи називає поле без суфікса _id (mother, father, breed...)
+  const fieldAliases = { mother: "mother_id", father: "father_id", breed: "breed_id", breeder: "breeder_id" };
+
   let shownAny = false;
   if (data && typeof data === "object") {
     for (const [key, value] of Object.entries(data)) {
       if (key === "non_field_errors" || key === "detail") continue;
-      if (form.elements[key]) {
-        showFieldError(form, key, joinMessages(value));
+      const field = fieldAliases[key] ?? key;
+      if (form.elements[field]) {
+        showFieldError(form, field, joinMessages(value));
         shownAny = true;
       }
     }
@@ -1177,6 +1524,7 @@ async function doLogin(username, password) {
   tokens.set(data.access, data.refresh);
   localStorage.setItem(USERNAME_KEY, username);
   meCache = null;
+  mePromise = null;
   allCatsCache = null;
   renderAuth();
 }
@@ -1232,6 +1580,63 @@ function applicationSummaryHtml(a) {
     <p>Phone: ${escapeHtml(a.phone)}</p>
     ${a.description ? `<p>${escapeHtml(a.description)}</p>` : ""}`;
 }
+
+let myCats = [];
+let myCatsRequest = 0;
+
+async function loadMyCats(notice = "") {
+  const requestId = ++myCatsRequest;
+  const message = $("my-cats-message");
+  const list = $("my-cats-list");
+  const add = $("add-my-cat");
+  list.inert = true;
+  add.disabled = true;
+  message.textContent = notice || "Loading...";
+  try {
+    const breeder = await api(`/breeders/me${SLASH}`);
+    if (requestId !== myCatsRequest) return;
+    myCats = breeder.cats ?? [];
+    list.innerHTML = myCats.map((cat) => `
+        <article class="my-cat">
+          <img src="${escapeAttr(cat.photo_url)}" alt="${escapeAttr(cat.name)}">
+          <div class="my-cat-info">
+            <strong>${escapeHtml(cat.name)}</strong>
+            <span>${cat.breed ? escapeHtml(cat.breed.name) : "Breed not set"} · ${cat.sex === "female" ? "Female" : "Male"}</span>
+            ${cat.price == null ? `<span class="message">No price</span>` : `<span class="price">${cat.price} UAH</span>`}
+          </div>
+          <label class="field my-cat-status">Status
+            <select data-cat-status="${cat.id}">${statusOptionsHtml(cat.status)}</select>
+          </label>
+          <div class="my-cat-actions">
+            <button type="button" class="btn" data-cat-action="edit" data-cat-id="${cat.id}">Edit</button>
+            <button type="button" class="btn btn-danger" data-cat-action="delete" data-cat-id="${cat.id}">Delete</button>
+          </div>
+        </article>`).join("");
+    message.textContent = [notice, myCats.length ? "" : "You have no cats yet."].filter(Boolean).join(" ");
+    list.inert = false;
+    add.disabled = false;
+  } catch (err) {
+    if (requestId !== myCatsRequest) return;
+    myCats = [];
+    list.replaceChildren();
+    const error = `Could not load your cats: ${formatErrors(err)}`;
+    message.textContent = notice ? `${notice} ${error}` : error;
+  }
+}
+
+$("add-my-cat").addEventListener("click", () => openCatForm(null, { own: true }));
+$("my-cats-list").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-cat-action]");
+  if (!button) return;
+  const cat = myCats.find((c) => String(c.id) === button.dataset.catId);
+  if (!cat) return;
+  if (button.dataset.catAction === "edit") openCatForm(cat.id, { own: true });
+  else deleteCat(cat.id, cat.name);
+});
+$("my-cats-list").addEventListener("change", (e) => {
+  const select = e.target.closest("[data-cat-status]");
+  if (select) changeCatStatus(select);
+});
 
 function breederBlockHtml(b) {
   const place = placeHtml(b);
@@ -1318,6 +1723,7 @@ function profileHtml(u, state, notice) {
       <section class="section-title">Administration</section>
       <div class="profile-actions">
         <button type="button" class="btn" data-profile-action="review">Review breeder applications</button>
+        <button type="button" class="btn" data-profile-action="add-cat">Add a cat</button>
       </div>`;
   }
   return html;
@@ -1378,6 +1784,9 @@ $("profile-details").addEventListener("click", (e) => {
     case "review":
       $("profile-dialog").close();
       openReview();
+      break;
+    case "add-cat":
+      openCatForm();
       break;
   }
 });
@@ -1548,8 +1957,10 @@ async function refreshPendingCount() {
 // Показує або ховає елементи залежно від ролі користувача
 async function updateRoleUI() {
   const me = await loadMe();
-  const isBreeder = Boolean(me && me.breeder_id);
-  const isStaff = Boolean(me && me.is_staff);
+  const isBreeder = Boolean(tokens.access && me?.breeder_id);
+  const isStaff = Boolean(tokens.access && me?.is_staff);
+  $("my-cats-tab").hidden = !isBreeder;
+  if (!isBreeder && !$("view-my-cats").hidden) showView("home");
   document.querySelectorAll("[data-apply]").forEach((el) => { el.hidden = isBreeder; });
   $("review-btn").hidden = !isStaff;
   if (isStaff) refreshPendingCount();
@@ -1850,12 +2261,14 @@ document.querySelectorAll("[data-close]").forEach((btn) => {
 let catsLoaded = false;
 
 function showView(view) {
+  if (view === "my-cats" && $("my-cats-tab").hidden) return;
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === view));
   document.querySelectorAll("main > section").forEach((sec) => {
     sec.hidden = sec.id !== `view-${view}`;
   });
   if (PAGE_ENDPOINTS[view]) loadPage(view);
-  if (view === "cats" && !catsLoaded) { catsLoaded = true; loadCats(1); }
+  if (view === "cats" && !catsLoaded) { catsLoaded = true; loadCats(catsPage); }
+  if (view === "my-cats") loadMyCats();
   if (view === "breeders") loadBreeders();
   window.scrollTo({ top: 0 });
 }
