@@ -15,6 +15,7 @@
     <nav class="tabs">
       <button class="tab active" data-view="home">Home</button>
       <button class="tab" data-view="cats">Cats</button>
+      <button class="tab" id="my-cats-tab" data-view="my-cats" hidden>My cats</button>
       <button class="tab" data-view="breeders">Breeders</button>
       <button class="tab" data-view="buyers">For buyers</button>
       <button class="tab" data-view="sellers">For breeders</button>
@@ -96,6 +97,15 @@
         <span id="page-info"></span>
         <button id="page-next" class="btn" type="button">Next →</button>
       </nav>
+    </section>
+
+    <section id="view-my-cats" hidden>
+      <div class="page-head my-cats-head">
+        <h2>My cats</h2>
+        <button type="button" class="btn btn-primary" id="add-my-cat" disabled>Add a cat</button>
+      </div>
+      <p id="my-cats-message" class="message" role="status"></p>
+      <div id="my-cats-list" class="my-cats"></div>
     </section>
 
     <!-- View 2: breeders -->
@@ -195,6 +205,16 @@
   <dialog id="cat-dialog" class="wide">
     <button id="dialog-close" class="close" aria-label="Close">×</button>
     <div id="cat-details"></div>
+  </dialog>
+
+  <dialog id="cat-form-dialog">
+    <button class="close" data-close="cat-form-dialog" aria-label="Close">×</button>
+    <h2 id="cat-form-title">Add a cat</h2>
+    <form id="cat-form" novalidate>
+      <p class="form-error" role="alert"></p>
+      <div id="cat-form-fields"></div>
+      <button type="submit" class="btn btn-primary btn-block">Save cat</button>
+    </form>
   </dialog>
 
   <dialog id="breeder-dialog" class="wide">
