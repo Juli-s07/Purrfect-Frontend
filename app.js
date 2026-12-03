@@ -400,12 +400,8 @@ async function loadCats(page = 1) {
       const lastPage = Math.max(1, Math.ceil(data.total / Number(params.get("limit"))));
       if (lastPage < page) return loadCats(lastPage);
     }
-    // За замовчуванням приховуємо проданих; показуємо їх лише за явного вибору Status: Sold
-    const statusFilter = $("filter-status").value;
-    const hidden = ["sold", "not_for_sale"];
-    const cats = hidden.includes(statusFilter)
-      ? allCats
-      : allCats.filter((cat) => !hidden.includes(cat.status));
+
+    const cats = allCats;
     message.textContent = cats.length ? "" : "No cats found for these filters.";
     container.innerHTML = cats
       .map(
@@ -2307,7 +2303,7 @@ $("filter-reset").addEventListener("click", () => {
   ["filter-breed", "filter-breeder", "filter-country", "filter-status"].forEach((id) => ($(id).value = ""));
   $("filter-sort-by").value = "created_at";
   $("filter-order").value = "desc";
-  $("filter-limit").value = "10";
+  $("filter-limit").value = "12";
   loadCats(1);
 });
 
