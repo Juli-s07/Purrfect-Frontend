@@ -85,6 +85,16 @@ body {
 }
 .btn-primary:hover, #filter-apply:hover { border-color: transparent; box-shadow: var(--shadow-hover); transform: translateY(-1px); }
 .btn-lg { padding: .7rem 1.5rem; font-size: 1.05rem; }
+.btn-ai {
+  background: transparent;
+  border-color: var(--accent-2);
+  color: var(--accent);
+}
+.btn-ai:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: none;
+}
 
 .auth-bar > span { display: flex; align-items: center; gap: .5rem; }
 .auth-bar [hidden], [hidden] { display: none !important; }

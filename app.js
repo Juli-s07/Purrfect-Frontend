@@ -2325,11 +2325,12 @@ function showView(view) {
   document.querySelectorAll("main > section").forEach((sec) => {
     sec.hidden = sec.id !== `view-${view}`;
   });
-  if (PAGE_ENDPOINTS[view]) loadPage(view);
+  const pagePromise = PAGE_ENDPOINTS[view] ? loadPage(view) : Promise.resolve();
   if (view === "cats" && !catsLoaded) { catsLoaded = true; loadCats(catsPage); }
   if (view === "my-cats") loadMyCats();
   if (view === "breeders") loadBreeders();
   window.scrollTo({ top: 0 });
+  return pagePromise;
 }
 
 document.querySelectorAll(".tab").forEach((tab) => {
@@ -2337,6 +2338,15 @@ document.querySelectorAll(".tab").forEach((tab) => {
 });
 document.querySelectorAll("[data-go]").forEach((btn) => {
   btn.addEventListener("click", () => showView(btn.dataset.go));
+});
+
+// Home → AI Smart Match: open "For buyers" and jump to the AI form.
+$("go-ai-match").addEventListener("click", async () => {
+  await showView("buyers");
+  const title = $("ai-match-title");
+  if (!title) return;
+  title.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("ai-match-form")?.querySelector("textarea")?.focus({ preventScroll: true });
 });
 
 // Cat fact: manual refresh, automatic refresh every 5 minutes,
