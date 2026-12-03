@@ -500,3 +500,15 @@ dialog .card img { height: 140px; }
 .review-meta { margin: .15rem 0; color: var(--muted); font-size: .95rem; }
 .review-card .field { margin: .75rem 0 .5rem; }
 .review-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Адмін: породи та дії над заводчиком */
+.breed-row { display: flex; gap: .5rem; margin-bottom: .6rem; }
+.breed-row input { flex: 1; min-width: 0; }
+#breeds-list .breed-row { align-items: center; }
+/* Як .dialog-actions у вікні кота: «липне» до верхнього краю при прокрутці */
+.admin-actions {
+  position: sticky; top: .5rem; z-index: 9;
+  display: flex; gap: .5rem; flex-wrap: wrap;
+  width: fit-content; margin: .4rem 0 .8rem;
+}
+.admin-actions .btn { box-shadow: 0 2px 8px rgba(45, 37, 64, .18); }

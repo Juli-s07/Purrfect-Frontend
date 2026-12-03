@@ -186,6 +186,8 @@ let mePromise = null;
 let allCatsCache = null;
 let breedsCache = null;
 let breedersForFormCache = null;
+let currentBreederData = null;      // для адмін-редагування
+let breederEditTargetId = null;      // null = власний профіль, id = адмін редагує чужого
 const breederPedigreesCache = new Map();
 let currentCatId = null;
 let currentBreederId = null;
@@ -1126,6 +1128,7 @@ async function openBreeder(id) {
   try {
     const b = await api(`/breeders/${id}${SLASH}`);
     if (currentBreederId !== id) return;
+    currentBreederData = b;
     const phone = b.phone
       ? `<p>Phone: <a href="tel:${escapeHtml(b.phone)}">${escapeHtml(b.phone)}</a></p>`
       : "";
@@ -1133,6 +1136,8 @@ async function openBreeder(id) {
       ? `<p>Email: <a href="mailto:${escapeHtml(b.email)}">${escapeHtml(b.email)}</a></p>`
       : "";
 
+    const staff = Boolean(tokens.access && (await loadMe())?.is_staff);
+    if (currentBreederId !== id) return;
     const ownedCats = (b.cats ?? []).filter((cat) => cat.status !== "sold");
     const cats = ownedCats
       .map(
@@ -1149,6 +1154,11 @@ async function openBreeder(id) {
       .join("");
 
     details.innerHTML = `
+      ${staff ? `<div class="admin-actions">
+        <button type="button" class="btn" data-breeder-admin="edit">Edit breeder</button>
+        <button type="button" class="btn btn-danger" data-breeder-admin="delete">Delete breeder</button>
+      </div>
+      <p class="form-error" id="breeder-admin-error" role="alert"></p>` : ""}
       <h2>${escapeHtml(b.name)}</h2>
       <p>Country: ${escapeHtml(countryName(b))}</p>
       ${b.city ? `<p>City: ${escapeHtml(b.city)}</p>` : ""}
@@ -1914,11 +1924,20 @@ function initBreederForms() {
   });
 
   setupBreederForm("breeder-edit-form", {
-    send: (body) => request(`/breeders/me${SLASH}`, { method: "PATCH", body }),
+    send: (body) => request(
+      breederEditTargetId ? `/breeders/${breederEditTargetId}${SLASH}` : `/breeders/me${SLASH}`,
+      { method: "PATCH", body }),
     onDone: () => {
       $("breeder-edit-dialog").close();
       breederPedigreesCache.clear();
       loadBreederFilters();
+      if (breederEditTargetId) {
+        const id = breederEditTargetId;
+        breederEditTargetId = null;
+        loadBreeders();
+        openBreeder(id);
+        return;
+      }
       openProfile({ notice: "Changes saved." });
     },
   });
@@ -1945,8 +1964,10 @@ async function openApplyDialog() {
   $("apply-dialog").showModal();
 }
 
-function openBreederEdit() {
-  const b = profileState.breeder;
+function openBreederEdit(target = null) {
+  // target — об'єкт заводчика (адмін), інакше редагуємо власний профіль
+  const b = target && target.id ? target : profileState.breeder;
+  breederEditTargetId = target && target.id ? target.id : null;
   if (!b) return;
   const form = $("breeder-edit-form");
   clearFormErrors(form);
@@ -1958,6 +1979,100 @@ function openBreederEdit() {
   form.elements["description"].value = b.description ?? "";
   $("breeder-edit-dialog").showModal();
 }
+
+// ---------- Адмін: заводчики (редагування/видалення) ----------
+
+$("breeder-details").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-breeder-admin]");
+  if (!btn || !currentBreederData) return;
+  const b = currentBreederData;
+  if (btn.dataset.breederAdmin === "edit") { openBreederEdit(b); return; }
+  if (!confirm(`Delete breeder "${b.name}"? This cannot be undone.`)) return;
+  const errorEl = $("breeder-admin-error");
+  btn.disabled = true;
+  try {
+    await request(`/breeders/${b.id}${SLASH}`, { method: "DELETE" });
+    $("breeder-dialog").close();
+    breederPedigreesCache.clear();
+    loadBreeders();
+    loadBreederFilters();
+  } catch (err) {
+    errorEl.textContent = err.status === 409
+      ? "Cannot delete: this breeder still has cats. Remove or reassign them first."
+      : formatErrors(err);
+    btn.disabled = false;
+  }
+});
+
+// ---------- Адмін: породи ----------
+
+async function loadBreedsAdmin(notice = "") {
+  const list = $("breeds-list");
+  const message = $("breeds-message");
+  try {
+    const breeds = await api(`/breeds${SLASH}`);
+    message.textContent = notice || (breeds.length ? "" : "No breeds yet.");
+    list.innerHTML = breeds.map((b) => `
+      <div class="breed-row" data-id="${b.id}">
+        <input type="text" maxlength="150" value="${escapeAttr(b.name)}" aria-label="Breed name">
+        <button type="button" class="btn" data-breed-action="save">Save</button>
+        <button type="button" class="btn btn-danger" data-breed-action="delete">Delete</button>
+      </div>`).join("");
+  } catch (err) {
+    message.textContent = `Could not load breeds: ${formatErrors(err)}`;
+  }
+}
+
+function openBreeds() {
+  $("breed-add-form").reset();
+  $("breeds-message").textContent = "Loading...";
+  $("breeds-dialog").showModal();
+  loadBreedsAdmin();
+}
+
+async function breedsChanged(notice) {
+  allCatsCache = null;
+  await loadBreedsAdmin(notice);
+  loadBreeds(); // оновити фільтри порід
+}
+
+$("breed-add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = e.target.elements.name.value.trim();
+  if (!name) { $("breeds-message").textContent = "Enter a breed name."; return; }
+  try {
+    await request(`/breeds${SLASH}`, { method: "POST", body: { name } });
+    e.target.reset();
+    await breedsChanged("Breed added.");
+  } catch (err) {
+    $("breeds-message").textContent = err.status === 409 ? "A breed with this name already exists." : formatErrors(err);
+  }
+});
+
+$("breeds-list").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-breed-action]");
+  if (!btn) return;
+  const row = btn.closest(".breed-row");
+  const id = row.dataset.id;
+  const name = row.querySelector("input").value.trim();
+  try {
+    if (btn.dataset.breedAction === "save") {
+      if (!name) { $("breeds-message").textContent = "Breed name cannot be empty."; return; }
+      await request(`/breeds/${id}${SLASH}`, { method: "PATCH", body: { name } });
+      await breedsChanged("Breed renamed.");
+    } else {
+      if (!confirm("Delete this breed?")) return;
+      await request(`/breeds/${id}${SLASH}`, { method: "DELETE" });
+      await breedsChanged("Breed deleted.");
+    }
+  } catch (err) {
+    $("breeds-message").textContent = err.status === 409
+      ? (btn.dataset.breedAction === "delete" ? "Cannot delete: cats of this breed exist." : "A breed with this name already exists.")
+      : formatErrors(err);
+  }
+});
+
+$("breeds-btn").addEventListener("click", openBreeds);
 
 // ---------- Адмін: розгляд заявок ----------
 
@@ -1985,6 +2100,7 @@ async function updateRoleUI() {
   if (!isBreeder && !$("view-my-cats").hidden) showView("home");
   document.querySelectorAll("[data-apply]").forEach((el) => { el.hidden = isBreeder; });
   $("review-btn").hidden = !isStaff;
+  $("breeds-btn").hidden = !isStaff;
   if (isStaff) refreshPendingCount();
 }
 
@@ -2268,7 +2384,7 @@ $("switch-to-login").addEventListener("click", () => {
 });
 $("review-btn").addEventListener("click", openReview);
 $("logout-btn").addEventListener("click", () => {
-  ["profile-dialog", "review-dialog", "apply-dialog", "breeder-edit-dialog"].forEach((id) => $(id).close());
+  ["profile-dialog", "review-dialog", "apply-dialog", "breeder-edit-dialog", "breeds-dialog", "breeder-dialog"].forEach((id) => $(id).close());
   logout();
 });
 $("profile-btn").addEventListener("click", () =>
