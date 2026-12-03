@@ -1278,21 +1278,32 @@ function commonMother(children) {
   return mothers.every((mother) => mother.id === firstId) ? mothers[0] : null;
 }
 
-function treeCardHtml(cat, extraClass = "") {
+function isExternalCat(cat, breederId) {
+  return Boolean(
+    cat?.breeder_id != null &&
+    breederId != null &&
+    String(cat.breeder_id) !== String(breederId)
+  );
+}
+
+function treeCardHtml(cat, extraClass = "", isExternal = false) {
   if (!cat) return "";
-  const classes = ["tree-card", extraClass, `sex-${cat.sex}`].filter(Boolean).join(" ");
+  const classes = ["tree-card", extraClass, `sex-${cat.sex}`, isExternal ? "external-cat" : ""]
+    .filter(Boolean)
+    .join(" ");
   return `<div class="${classes}" data-cat-id="${cat.id}" tabindex="0">
     <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
     <div class="tree-info">
       <strong>${escapeHtml(cat.name)}</strong>
       <span>${escapeHtml(cat.breed)} · ${cat.sex === "female" ? "Female" : "Male"}</span>
       <span class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</span>
+      ${isExternal ? `<span class="external-badge">Other breeder</span>` : ""}
       ${cat.birth_date ? `<span class="tree-date">${escapeHtml(cat.birth_date)}</span>` : ""}
     </div>
   </div>`;
 }
 
-function familyTreeHtml(node, isChild = false) {
+function familyTreeHtml(node, isChild = false, breederId = null) {
   if (!node) return "";
   const groups = groupChildrenByFather(node.children);
 
@@ -1301,10 +1312,10 @@ function familyTreeHtml(node, isChild = false) {
   if (!groups.length) {
     if (!isChild && (node.mother || node.father)) {
       const motherCard = node.mother
-        ? treeCardHtml(node.mother, "mother-card")
+        ? treeCardHtml(node.mother, "mother-card", isExternalCat(node.mother, breederId))
         : `<div class="mother-unknown">Mother: Unknown</div>`;
       const fatherCard = node.father
-        ? treeCardHtml(node.father, "father-card")
+        ? treeCardHtml(node.father, "father-card", isExternalCat(node.father, breederId))
         : `<div class="father-unknown">Father: Unknown</div>`;
       return `
         <li class="family-unit">
@@ -1313,13 +1324,13 @@ function familyTreeHtml(node, isChild = false) {
             ${fatherCard}
           </div>
           <ul class="tree-children">
-            <li class="tree-node">${treeCardHtml(node)}</li>
+            <li class="tree-node">${treeCardHtml(node, "", isExternalCat(node, breederId))}</li>
           </ul>
         </li>`;
     }
     return `
       <li class="tree-node">
-        ${treeCardHtml(node)}
+        ${treeCardHtml(node, "", isExternalCat(node, breederId))}
       </li>`;
   }
 
@@ -1331,11 +1342,11 @@ function familyTreeHtml(node, isChild = false) {
   return groups.map((group) => {
     const fatherSource = !nodeIsMother ? node : (group.father || null);
     const fatherCard = fatherSource
-      ? treeCardHtml(fatherSource, "father-card")
+      ? treeCardHtml(fatherSource, "father-card", isExternalCat(fatherSource, breederId))
       : `<div class="father-unknown">Father: Unknown</div>`;
     const motherSource = nodeIsMother ? node : commonMother(group.children);
     const motherCard = motherSource
-      ? treeCardHtml(motherSource, "mother-card")
+      ? treeCardHtml(motherSource, "mother-card", isExternalCat(motherSource, breederId))
       : `<div class="mother-unknown">Mother: Unknown</div>`;
     return `
       <li class="family-unit">
@@ -1343,12 +1354,12 @@ function familyTreeHtml(node, isChild = false) {
           ${motherCard}
           ${fatherCard}
         </div>
-        <ul class="tree-children">${group.children.map((child) => familyTreeHtml(child, true)).join("")}</ul>
+        <ul class="tree-children">${group.children.map((child) => familyTreeHtml(child, true, breederId)).join("")}</ul>
       </li>`;
   }).join("");
 }
 
-function familyCardHtml(family) {
+function familyCardHtml(family, breederId = null) {
   const roots = (family.roots || [])
     .map((r) => `<button type="button" class="link-btn" data-cat-id="${r.id}">${escapeHtml(r.name)}</button>`)
     .join(", ") || "—";
@@ -1357,7 +1368,7 @@ function familyCardHtml(family) {
       <h4>Family</h4>
       <p class="message">${family.cats_count} cats · ${family.generations} generations</p>
       <p>Roots: ${roots}</p>
-      <ul class="tree">${(family.trees ?? []).map((tree) => familyTreeHtml(tree, false)).join("")}</ul>    </article>`;
+      <ul class="tree">${(family.trees ?? []).map((tree) => familyTreeHtml(tree, false, breederId)).join("")}</ul>    </article>`;
 }
 
 async function loadBreederFamilies(id, maxDepth = null) {
@@ -1372,7 +1383,7 @@ async function loadBreederFamilies(id, maxDepth = null) {
       el.innerHTML = `<p class="message">No family lines yet.</p>`;
       return;
     }
-    el.innerHTML = `<div class="families">${families.map(familyCardHtml).join("")}</div>`;
+    el.innerHTML = `<div class="families">${families.map((family) => familyCardHtml(family, id)).join("")}</div>`;
   } catch (err) {
     if (currentBreederId !== id) return;
     el.innerHTML = `<p class="message">Could not load family lines: ${escapeHtml(err.message)}</p>`;
