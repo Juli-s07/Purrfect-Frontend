@@ -537,3 +537,51 @@ dialog .card img { height: 140px; }
   width: fit-content; margin: .4rem 0 .8rem;
 }
 .admin-actions .btn { box-shadow: 0 2px 8px rgba(45, 37, 64, .18); }
+
+/* ---------- Favourites (серденька) ---------- */
+.card { position: relative; }
+
+/* Видимі лише авторизованим: body.is-auth виставляє JS */
+.fav-btn {
+  display: none; align-items: center; justify-content: center; gap: .4rem;
+  width: 2.2rem; height: 2.2rem; padding: 0;
+  border: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, .94); color: var(--muted);
+  font: inherit; font-weight: 700; line-height: 1; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(45, 37, 64, .22);
+  transition: transform .15s, color .15s, background .15s;
+}
+.is-auth .fav-btn { display: inline-flex; }
+.fav-btn:hover { color: #e0457b; transform: scale(1.1); }
+.fav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fav-btn.active { color: #e0457b; }
+.fav-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.fav-btn.active .fav-icon { fill: currentColor; }
+
+.card > .fav-btn { position: absolute; top: 1.35rem; right: 1.35rem; z-index: 1; }
+
+.fav-btn-lg {
+  width: auto; height: 2.4rem; padding: 0 1rem;
+  border: 1px solid var(--border); background: var(--surface); box-shadow: none;
+}
+.fav-btn-lg.active { background: #ffe9f1; border-color: #f6bcd1; }
+
+.cat-title-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .75rem; flex-wrap: wrap;
+}
+.cat-title-row h2 { margin: .5rem 0; }
+
+#favourites-list .card { cursor: pointer; transition: border-color .15s, box-shadow .2s, transform .2s; }
+#favourites-list .card:hover {
+  border-color: var(--accent-2); box-shadow: var(--shadow-hover); transform: translateY(-2px);
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: 1.5rem; z-index: 1000;
+  transform: translate(-50%, 1rem); opacity: 0; pointer-events: none;
+  max-width: calc(100vw - 2rem); padding: .6rem 1.1rem;
+  background: var(--text); color: #fff; border-radius: 999px;
+  box-shadow: var(--shadow-hover); transition: opacity .2s, transform .2s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
