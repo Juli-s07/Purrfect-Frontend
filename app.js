@@ -195,6 +195,141 @@ let catHistory = [];
 let catDialogOriginBreederId = null;
 let catsPage = 1;
 
+// ---------- Улюблені (favourites) ----------
+let favIds = new Set();      // id котів, яких лайкнув поточний користувач
+let favSynced = false;       // чи вже завантажено список улюблених для цієї сесії
+const favBusy = new Set();   // коти, для яких зараз іде запит (захист від подвійних кліків)
+let favouritesRequest = 0;
+
+const FAV_EMPTY_TEXT = "You haven't liked any cats yet. Tap the heart on a cat card to save it here.";
+
+// Кнопка-серце. Видима лише авторизованим (див. body.is-auth у CSS).
+function favButtonHtml(id, withText = false) {
+  const on = favIds.has(Number(id));
+  const label = on ? "Remove from favourites" : "Add to favourites";
+  return `<button type="button" class="fav-btn${withText ? " fav-btn-lg" : ""}${on ? " active" : ""}" data-fav-id="${id}" aria-pressed="${on}" aria-label="${label}" title="${label}">
+    <svg class="fav-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>${withText ? `<span class="fav-text">${on ? "In favourites" : "Add to favourites"}</span>` : ""}
+  </button>`;
+}
+
+// Синхронізує вигляд усіх сердець на сторінці зі станом favIds
+function refreshFavButtons() {
+  document.querySelectorAll(".fav-btn").forEach((btn) => {
+    const on = favIds.has(Number(btn.dataset.favId));
+    const label = on ? "Remove from favourites" : "Add to favourites";
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+    const text = btn.querySelector(".fav-text");
+    if (text) text.textContent = on ? "In favourites" : "Add to favourites";
+  });
+}
+
+let toastTimer = null;
+function showToast(text, sourceEl) {
+  let el = $("toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.className = "toast";
+    el.setAttribute("role", "status");
+  }
+  // Модальні вікна лежать у «top layer», тому тост кладемо всередину того,
+  // в якому клікнули серце (або в body, якщо клік був на сторінці)
+  const host = sourceEl?.closest("dialog") || document.body;
+  if (el.parentElement !== host) host.appendChild(el);
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3500);
+}
+
+// Викликається з renderAuth: показує/ховає елементи для авторизованих
+// і один раз за сесію підтягує список улюблених.
+async function syncFavourites() {
+  const loggedIn = Boolean(tokens.access);
+  document.body.classList.toggle("is-auth", loggedIn);
+  $("favourites-tab").hidden = !loggedIn;
+  if (!loggedIn) {
+    favIds = new Set();
+    favSynced = false;
+    refreshFavButtons();
+    return;
+  }
+  if (favSynced) return;
+  try {
+    const cats = await api(`/favorites${SLASH}`);
+    if (!tokens.access) return; // вийшли, поки йшов запит
+    favIds = new Set(cats.map((c) => c.id));
+    favSynced = true;
+    refreshFavButtons();
+  } catch (err) {
+    // не критично: серця просто залишаться порожніми
+  }
+}
+
+async function toggleFavourite(rawId, sourceEl) {
+  const id = Number(rawId);
+  if (!tokens.access) {
+    showToast("To like a cat, please register or log in.", sourceEl);
+    return;
+  }
+  if (favBusy.has(id)) return;
+  const wasFav = favIds.has(id);
+  if (wasFav) favIds.delete(id); else favIds.add(id);
+  refreshFavButtons();
+  try {
+    await request(`/cats/${id}/favorite${SLASH}`, { method: wasFav ? "DELETE" : "PUT" });
+    // Якщо прибрали з улюблених на самій сторінці «Favourites» — прибираємо картку
+    if (wasFav && !$("view-favourites").hidden) {
+      $("favourites-list").querySelector(`[data-id="${id}"]`)?.remove();
+      if (!$("favourites-list").children.length) $("favourites-message").textContent = FAV_EMPTY_TEXT;
+    }
+  } catch (err) {
+    if (tokens.access) {
+      if (wasFav) favIds.add(id); else favIds.delete(id);
+      refreshFavButtons();
+      showToast(`Could not update favourites: ${formatErrors(err)}`);
+    }
+  } finally {
+    favBusy.delete(id);
+  }
+}
+
+function favCardHtml(cat) {
+  return `
+    <article class="card" data-id="${cat.id}" tabindex="0">
+      ${favButtonHtml(cat.id)}
+      <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
+      <h3>${escapeHtml(cat.name)}</h3>
+      ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
+      <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
+      ${priceHtml(cat)}
+      <p class="status ${cat.status}">${STATUS_LABELS[cat.status] ?? cat.status}</p>
+    </article>`;
+}
+
+async function loadFavourites() {
+  const req = ++favouritesRequest;
+  const message = $("favourites-message");
+  const list = $("favourites-list");
+  message.textContent = "Loading...";
+  list.replaceChildren();
+  try {
+    const cats = await api(`/favorites${SLASH}`);
+    if (req !== favouritesRequest || !tokens.access) return;
+    favIds = new Set(cats.map((c) => c.id));
+    favSynced = true;
+    message.textContent = cats.length ? "" : FAV_EMPTY_TEXT;
+    list.innerHTML = cats.map(favCardHtml).join("");
+    refreshFavButtons();
+  } catch (err) {
+    if (req !== favouritesRequest) return;
+    message.textContent = `Could not load favourites: ${formatErrors(err)}`;
+  }
+}
+
 async function loadMe() {
   if (!tokens.access) { meCache = null; return null; }
   if (meCache) return meCache;
@@ -446,6 +581,7 @@ async function loadCats(page = 1) {
       .map(
         (cat) => `
         <article class="card" data-id="${cat.id}" tabindex="0">
+          ${favButtonHtml(cat.id)}
           <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
           <h3>${escapeHtml(cat.name)}</h3>
           ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
@@ -474,6 +610,7 @@ function matchCardHtml(match) {
     : "";
   return `
     <article class="card" data-id="${cat.id}" tabindex="0">
+      ${favButtonHtml(cat.id)}
       <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
       <h3>${escapeHtml(cat.name)}</h3>
       ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
@@ -594,7 +731,10 @@ async function openCat(id, options = {}) {
         <button type="button" class="btn btn-danger" id="cat-delete">Delete</button>` : ""}
       </div>` : ""}
       <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
-      <h2>${escapeHtml(cat.name)}</h2>
+      <div class="cat-title-row">
+        <h2>${escapeHtml(cat.name)}</h2>
+        ${favButtonHtml(cat.id, true)}
+      </div>
       <p>Breed: ${escapeHtml(cat.breed.name)}</p>
       <p>Sex: ${cat.sex === "female" ? "Female" : "Male"}</p>
       <p>Date of birth: ${escapeHtml(cat.birth_date)}</p>
@@ -745,6 +885,7 @@ async function loadSiblings(catId, breederId) {
     }
     el.innerHTML = siblings.map((s) => `
       <article class="card" data-cat-id="${s.id}" tabindex="0">
+        ${favButtonHtml(s.id)}
         <img src="${escapeHtml(s.photo_url)}" alt="${escapeHtml(s.name)}">
         <h3>${escapeHtml(s.name)}</h3>
         <p>${escapeHtml(s.breed)}</p>
@@ -1281,6 +1422,7 @@ async function openBreeder(id) {
 function breederCatCard(cat) {
   return `
     <article class="card" data-cat-id="${cat.id}" tabindex="0">
+      ${favButtonHtml(cat.id)}
       <img src="${escapeHtml(cat.photo_url)}" alt="${escapeHtml(cat.name)}">
       <h3>${escapeHtml(cat.name)}</h3>
       ${cat.breed ? `<p>${escapeHtml(cat.breed.name)}</p>` : ""}
@@ -1445,6 +1587,7 @@ function renderAuth() {
   $("auth-user").hidden = !loggedIn;
   $("auth-username").textContent = localStorage.getItem(USERNAME_KEY) ?? "";
   updateRoleUI(); // кнопки «Become a breeder» та «Applications» залежать від ролі
+  syncFavourites(); // вкладка й сердечка лише для авторизованих
 }
 
 // Видаляє токени на клієнті
@@ -1453,6 +1596,9 @@ function clearSession() {
   meCache = null;
   mePromise = null;
   allCatsCache = null;
+  favSynced = false;
+  favouritesRequest += 1;
+  $("favourites-list").replaceChildren();
   $("my-cats-tab").hidden = true;
   $("cat-form-dialog").close();
   myCatsRequest += 1;
@@ -1460,7 +1606,7 @@ function clearSession() {
   $("my-cats-list").replaceChildren();
   $("my-cats-message").textContent = "";
   $("add-my-cat").disabled = true;
-  if (!$("view-my-cats").hidden) showView("home");
+  if (!$("view-my-cats").hidden || !$("view-favourites").hidden) showView("home");
   renderAuth();
 }
 
@@ -1595,6 +1741,7 @@ async function doLogin(username, password) {
   meCache = null;
   mePromise = null;
   allCatsCache = null;
+  favSynced = false;
   renderAuth();
 }
 
@@ -2437,6 +2584,7 @@ let catsLoaded = false;
 
 function showView(view) {
   if (view === "my-cats" && $("my-cats-tab").hidden) return;
+  if (view === "favourites" && $("favourites-tab").hidden) return;
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === view));
   document.querySelectorAll("main > section").forEach((sec) => {
     sec.hidden = sec.id !== `view-${view}`;
@@ -2444,6 +2592,7 @@ function showView(view) {
   const pagePromise = PAGE_ENDPOINTS[view] ? loadPage(view) : Promise.resolve();
   if (view === "cats" && !catsLoaded) { catsLoaded = true; loadCats(catsPage); }
   if (view === "my-cats") loadMyCats();
+  if (view === "favourites") loadFavourites();
   if (view === "breeders") loadBreeders();
   window.scrollTo({ top: 0 });
   return pagePromise;
@@ -2568,6 +2717,33 @@ $("cat-details").addEventListener("click", (e) => {
 $("dialog-close").addEventListener("click", () => $("cat-dialog").close());
 $("cat-dialog").addEventListener("close", () => { catHistory = []; currentCatId = null; catDialogOriginBreederId = null; });
 $("breeder-dialog-close").addEventListener("click", () => $("breeder-dialog").close());
+
+// ---------- Події улюблених ----------
+
+// Перехоплюємо клік по серцю ще до того, як він дійде до обробників карток,
+// інакше разом із лайком відкривалося б вікно кота.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".fav-btn");
+  if (!btn) return;
+  e.stopPropagation();
+  e.preventDefault();
+  toggleFavourite(btn.dataset.favId, btn);
+}, true);
+document.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest(".fav-btn")) e.stopPropagation();
+}, true);
+
+// Клік по картці на сторінці «Favourites» відкриває кота
+$("favourites-list").addEventListener("click", (e) => {
+  const card = e.target.closest(".card");
+  if (card) openCat(card.dataset.id, { reset: true });
+});
+$("favourites-list").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    const card = e.target.closest(".card");
+    if (card) openCat(card.dataset.id, { reset: true });
+  }
+});
 
 initBreederForms();
 renderAuth();

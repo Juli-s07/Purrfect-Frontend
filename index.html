@@ -16,6 +16,7 @@
       <button class="tab active" data-view="home">Home</button>
       <button class="tab" data-view="cats">Cats</button>
       <button class="tab" id="my-cats-tab" data-view="my-cats" hidden>My cats</button>
+      <button class="tab" id="favourites-tab" data-view="favourites" hidden>♥ Favourites</button>
       <button class="tab" data-view="breeders">Breeders</button>
       <button class="tab" data-view="buyers">For buyers</button>
       <button class="tab" data-view="sellers">For breeders</button>
@@ -115,6 +116,16 @@
       </div>
       <p id="my-cats-message" class="message" role="status"></p>
       <div id="my-cats-list" class="my-cats"></div>
+    </section>
+
+    <!-- Favourites (only for logged-in users) -->
+    <section id="view-favourites" hidden>
+      <div class="page-head">
+        <h2>Favourites</h2>
+        <p>Cats you have liked. Tap the heart again to remove a cat from this list.</p>
+      </div>
+      <p id="favourites-message" class="message" role="status"></p>
+      <div id="favourites-list" class="grid"></div>
     </section>
 
     <!-- View 2: breeders -->
