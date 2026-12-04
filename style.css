@@ -85,6 +85,16 @@ body {
 }
 .btn-primary:hover, #filter-apply:hover { border-color: transparent; box-shadow: var(--shadow-hover); transform: translateY(-1px); }
 .btn-lg { padding: .7rem 1.5rem; font-size: 1.05rem; }
+.btn-ai {
+  background: transparent;
+  border-color: var(--accent-2);
+  color: var(--accent);
+}
+.btn-ai:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: none;
+}
 
 .auth-bar > span { display: flex; align-items: center; gap: .5rem; }
 .auth-bar [hidden], [hidden] { display: none !important; }
@@ -103,6 +113,21 @@ body {
 .hero h2 { margin: 0 0 .75rem; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; letter-spacing: -.02em; }
 .hero p { max-width: 36rem; margin: 0 auto 1.75rem; font-size: 1.15rem; color: var(--muted); }
 .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+
+/* Цікавий факт про котів */
+.cat-fact {
+  margin-top: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: linear-gradient(160deg, var(--mint), var(--surface) 70%);
+  box-shadow: var(--shadow);
+}
+.cat-fact-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.cat-fact h3 { margin: 0; font-size: 1.25rem; }
+.cat-fact-text { margin: .75rem 0 0; font-size: 1.05rem; }
+.cat-fact-text.cat-fact-error { color: var(--danger); }
+.cat-fact #cat-fact-refresh { white-space: nowrap; }
 
 .page-head { padding: 1rem 0 .5rem; }
 .page-head h2 { margin: 0 0 .5rem; font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.15; letter-spacing: -.02em; }

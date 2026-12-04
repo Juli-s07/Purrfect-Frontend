@@ -43,11 +43,19 @@
         <h2 data-page-title>Welcome to Purrfect</h2>
         <p data-page-intro>A friendly marketplace where responsible breeders and loving families meet.</p>
         <div class="hero-actions">
+          <button type="button" class="btn btn-ai btn-lg" id="go-ai-match">AI Smart Match</button>
           <button class="btn btn-primary btn-lg" data-go="cats">Search for cats</button>
           <button class="btn btn-lg" data-apply>Become a breeder</button>
         </div>
       </div>
       <p class="message" data-page-message></p>
+      <section class="cat-fact" aria-labelledby="cat-fact-title">
+        <div class="cat-fact-head">
+          <h3 id="cat-fact-title">🐾 Cat fact of the moment</h3>
+          <button type="button" id="cat-fact-refresh" class="btn">Another fact</button>
+        </div>
+        <p id="cat-fact" class="cat-fact-text" role="status">Loading a cat fact...</p>
+      </section>
       <div class="about" data-page-sections></div>
       <p class="tagline" data-page-tagline></p>
     </section>

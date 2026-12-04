@@ -278,6 +278,43 @@ async function loadPage(view) {
   }
 }
 
+// ---------- Cat fact (Home) ----------
+
+const CAT_FACT_PATH = "/cat-fact/";
+const CAT_FACT_INTERVAL = 5 * 60 * 1000; // every 5 minutes
+let catFactLoadedAt = 0;
+let catFactPromise = null;
+
+async function loadCatFact() {
+  if (catFactPromise) return catFactPromise;
+  const el = $("cat-fact");
+  if (!el) return;
+  const button = $("cat-fact-refresh");
+  if (button) button.disabled = true;
+
+  catFactPromise = (async () => {
+    try {
+      const data = await request(CAT_FACT_PATH, { auth: false });
+      const fact = typeof data?.fact === "string" ? data.fact.trim() : "";
+      if (!fact) throw new Error("Empty cat fact");
+      el.textContent = fact;
+      el.classList.remove("cat-fact-error");
+      catFactLoadedAt = Date.now();
+    } catch (err) {
+      // Keep the previous fact if we already have one; otherwise explain the failure.
+      if (!catFactLoadedAt) {
+        el.textContent = "Could not load a cat fact right now. Please try again later.";
+        el.classList.add("cat-fact-error");
+      }
+    } finally {
+      catFactPromise = null;
+      if (button) button.disabled = false;
+    }
+  })();
+
+  return catFactPromise;
+}
+
 // ---------- Коти ----------
 
 function formatErrors(err) {
@@ -2404,11 +2441,12 @@ function showView(view) {
   document.querySelectorAll("main > section").forEach((sec) => {
     sec.hidden = sec.id !== `view-${view}`;
   });
-  if (PAGE_ENDPOINTS[view]) loadPage(view);
+  const pagePromise = PAGE_ENDPOINTS[view] ? loadPage(view) : Promise.resolve();
   if (view === "cats" && !catsLoaded) { catsLoaded = true; loadCats(catsPage); }
   if (view === "my-cats") loadMyCats();
   if (view === "breeders") loadBreeders();
   window.scrollTo({ top: 0 });
+  return pagePromise;
 }
 
 document.querySelectorAll(".tab").forEach((tab) => {
@@ -2416,6 +2454,25 @@ document.querySelectorAll(".tab").forEach((tab) => {
 });
 document.querySelectorAll("[data-go]").forEach((btn) => {
   btn.addEventListener("click", () => showView(btn.dataset.go));
+});
+
+// Home → AI Smart Match: open "For buyers" and jump to the AI form.
+$("go-ai-match").addEventListener("click", async () => {
+  await showView("buyers");
+  const title = $("ai-match-title");
+  if (!title) return;
+  title.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("ai-match-form")?.querySelector("textarea")?.focus({ preventScroll: true });
+});
+
+// Cat fact: manual refresh, automatic refresh every 5 minutes,
+// and refresh when returning to the tab if the fact is already stale.
+$("cat-fact-refresh").addEventListener("click", () => loadCatFact());
+setInterval(loadCatFact, CAT_FACT_INTERVAL);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - catFactLoadedAt >= CAT_FACT_INTERVAL) {
+    loadCatFact();
+  }
 });
 
 // «Редирект» на контент: закриваємо вікна й показуємо каталог котів
@@ -2516,4 +2573,5 @@ initBreederForms();
 renderAuth();
 loadBreeds();
 loadBreederFilters();
+loadCatFact();
 showView("home");
