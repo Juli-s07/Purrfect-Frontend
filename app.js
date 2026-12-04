@@ -44,11 +44,21 @@ const COUNTRY_CODES = (
 ).split(" ");
 
 const regionNames = (() => {
-  try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch (e) { return null; }
+  try {
+    return new Intl.DisplayNames(["en"], {
+      type: "region"
+    });
+  } catch (e) {
+    return null;
+  }
 })();
 
 function countryLabel(code) {
-  try { return (regionNames && regionNames.of(code)) || code; } catch (e) { return code; }
+  try {
+    return (regionNames && regionNames.of(code)) || code;
+  } catch (e) {
+    return code;
+  }
 }
 
 // Country comes from the API as {code: "UA", name: "Ukraine"} (breeders)
@@ -75,8 +85,12 @@ const REFRESH_KEY = "refresh_token";
 const USERNAME_KEY = "username";
 
 const tokens = {
-  get access() { return localStorage.getItem(ACCESS_KEY); },
-  get refresh() { return localStorage.getItem(REFRESH_KEY); },
+  get access() {
+    return localStorage.getItem(ACCESS_KEY);
+  },
+  get refresh() {
+    return localStorage.getItem(REFRESH_KEY);
+  },
   set(access, refresh) {
     if (access) localStorage.setItem(ACCESS_KEY, access);
     if (refresh) localStorage.setItem(REFRESH_KEY, refresh);
@@ -129,8 +143,12 @@ function refreshAccess() {
 
     const response = await fetch(`${AUTH_URL}${AUTH_PATHS.refresh}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        refresh
+      }),
     });
     if (!response.ok) {
       clearSession(); // refresh недійсний або прострочений — потрібен новий логін
@@ -139,15 +157,26 @@ function refreshAccess() {
     const data = await response.json();
     tokens.set(data.access, data.refresh); // refresh прийде, лише якщо на бекенді ротація
     return data.access;
-  })().finally(() => { refreshPromise = null; });
+  })().finally(() => {
+    refreshPromise = null;
+  });
 
   return refreshPromise;
 }
 
-async function request(path, { method = "GET", body, auth = true, base = API_URL } = {}) {
+async function request(path, {
+  method = "GET",
+  body,
+  auth = true,
+  base = API_URL
+} = {}) {
   // Заздалегідь оновлюємо access, якщо він спливає менш ніж за 30 с
   if (auth && tokens.access && tokens.refresh && tokenExpiresInSeconds(tokens.access) < 30) {
-    try { await refreshAccess(); } catch (e) { /* continue without a token */ }
+    try {
+      await refreshAccess();
+    } catch (e) {
+      /* continue without a token */
+    }
   }
 
   async function send() {
@@ -170,7 +199,9 @@ async function request(path, { method = "GET", body, auth = true, base = API_URL
   }
 
   let data = null;
-  try { data = await response.json(); } catch (e) {}
+  try {
+    data = await response.json();
+  } catch (e) {}
 
   if (!response.ok) {
     throw new ApiError(messageFromBody(data, response.status), response.status, data);
@@ -186,8 +217,8 @@ let mePromise = null;
 let allCatsCache = null;
 let breedsCache = null;
 let breedersForFormCache = null;
-let currentBreederData = null;      // для адмін-редагування
-let breederEditTargetId = null;      // null = власний профіль, id = адмін редагує чужого
+let currentBreederData = null; // для адмін-редагування
+let breederEditTargetId = null; // null = власний профіль, id = адмін редагує чужого
 const breederPedigreesCache = new Map();
 let currentCatId = null;
 let currentBreederId = null;
@@ -196,9 +227,9 @@ let catDialogOriginBreederId = null;
 let catsPage = 1;
 
 // ---------- Улюблені (favourites) ----------
-let favIds = new Set();      // id котів, яких лайкнув поточний користувач
-let favSynced = false;       // чи вже завантажено список улюблених для цієї сесії
-const favBusy = new Set();   // коти, для яких зараз іде запит (захист від подвійних кліків)
+let favIds = new Set(); // id котів, яких лайкнув поточний користувач
+let favSynced = false; // чи вже завантажено список улюблених для цієї сесії
+const favBusy = new Set(); // коти, для яких зараз іде запит (захист від подвійних кліків)
 let favouritesRequest = 0;
 
 const FAV_EMPTY_TEXT = "You haven't liked any cats yet. Tap the heart on a cat card to save it here.";
@@ -227,6 +258,7 @@ function refreshFavButtons() {
 }
 
 let toastTimer = null;
+
 function showToast(text, sourceEl) {
   let el = $("toast");
   if (!el) {
@@ -277,10 +309,13 @@ async function toggleFavourite(rawId, sourceEl) {
   }
   if (favBusy.has(id)) return;
   const wasFav = favIds.has(id);
-  if (wasFav) favIds.delete(id); else favIds.add(id);
+  if (wasFav) favIds.delete(id);
+  else favIds.add(id);
   refreshFavButtons();
   try {
-    await request(`/cats/${id}/favorite${SLASH}`, { method: wasFav ? "DELETE" : "PUT" });
+    await request(`/cats/${id}/favorite${SLASH}`, {
+      method: wasFav ? "DELETE" : "PUT"
+    });
     // Якщо прибрали з улюблених на самій сторінці «Favourites» — прибираємо картку
     if (wasFav && !$("view-favourites").hidden) {
       $("favourites-list").querySelector(`[data-id="${id}"]`)?.remove();
@@ -288,7 +323,8 @@ async function toggleFavourite(rawId, sourceEl) {
     }
   } catch (err) {
     if (tokens.access) {
-      if (wasFav) favIds.add(id); else favIds.delete(id);
+      if (wasFav) favIds.add(id);
+      else favIds.delete(id);
       refreshFavButtons();
       showToast(`Could not update favourites: ${formatErrors(err)}`);
     }
@@ -331,10 +367,15 @@ async function loadFavourites() {
 }
 
 async function loadMe() {
-  if (!tokens.access) { meCache = null; return null; }
+  if (!tokens.access) {
+    meCache = null;
+    return null;
+  }
   if (meCache) return meCache;
   if (mePromise) return mePromise;
-  const pending = request("/users/me/", { base: AUTH_URL })
+  const pending = request("/users/me/", {
+      base: AUTH_URL
+    })
     .then((data) => {
       if (mePromise !== pending) return meCache;
       meCache = data;
@@ -390,11 +431,11 @@ function renderPage(view, data) {
   root.querySelector("[data-page-sections]").innerHTML = (data.sections ?? [])
     .map((s) => {
       const text = s.text ? `<p>${escapeHtml(s.text)}</p>` : "";
-      const items = (s.items ?? []).length
-        ? `<ul class="about-items">${s.items
+      const items = (s.items ?? []).length ?
+        `<ul class="about-items">${s.items
             .map((i) => `<li><strong>${escapeHtml(i.title)}</strong><span>${escapeHtml(i.text)}</span></li>`)
-            .join("")}</ul>`
-        : "";
+            .join("")}</ul>` :
+        "";
       return `<section class="about-block"><h3>${escapeHtml(s.heading)}</h3>${text}${items}</section>`;
     })
     .join("");
@@ -429,7 +470,9 @@ async function loadCatFact() {
 
   catFactPromise = (async () => {
     try {
-      const data = await request(CAT_FACT_PATH, { auth: false });
+      const data = await request(CAT_FACT_PATH, {
+        auth: false
+      });
       const fact = typeof data?.fact === "string" ? data.fact.trim() : "";
       if (!fact) throw new Error("Empty cat fact");
       el.textContent = fact;
@@ -493,16 +536,22 @@ async function loadBreederFilters() {
 
     // Країни приходять або рядком ("UA"), або об'єктом {code, name}
     const byCode = new Map();
-    const regionNames = typeof Intl !== "undefined" && Intl.DisplayNames
-      ? new Intl.DisplayNames(["en"], { type: "region" })
-      : null;
+    const regionNames = typeof Intl !== "undefined" && Intl.DisplayNames ?
+      new Intl.DisplayNames(["en"], {
+        type: "region"
+      }) :
+      null;
     breeders.forEach((b) => {
       const value = b.country_code;
       const code = typeof value === "string" ? value : value?.code;
       if (!code) return;
       let name = typeof value === "object" && value.name ? value.name : code;
       if (name === code && regionNames) {
-        try { name = regionNames.of(code) ?? code; } catch (e) { /* невідомий код лишаємо як є */ }
+        try {
+          name = regionNames.of(code) ?? code;
+        } catch (e) {
+          /* невідомий код лишаємо як є */
+        }
       }
       byCode.set(code, name);
     });
@@ -603,11 +652,11 @@ async function loadCats(page = 1) {
 
 function matchCardHtml(match) {
   const cat = match.cat;
-  const reasons = (match.reasons ?? []).length
-    ? `<ul class="match-reasons">${match.reasons
+  const reasons = (match.reasons ?? []).length ?
+    `<ul class="match-reasons">${match.reasons
         .map((reason) => `<li>${escapeHtml(reason)}</li>`)
-        .join("")}</ul>`
-    : "";
+        .join("")}</ul>` :
+    "";
   return `
     <article class="card" data-id="${cat.id}" tabindex="0">
       ${favButtonHtml(cat.id)}
@@ -640,7 +689,9 @@ async function findMatches(e) {
     showFieldError(form, "preferences", "Describe what you are looking for.");
     return;
   }
-  const body = { preferences };
+  const body = {
+    preferences
+  };
 
   const breedId = form.elements.breed_id.value;
   if (breedId !== "") body.breed_id = Number(breedId);
@@ -669,7 +720,11 @@ async function findMatches(e) {
   setAiMatchMessage("Looking for the perfect match...");
 
   try {
-    const data = await request("/ai/match/", { method: "POST", body, auth: false });
+    const data = await request("/ai/match/", {
+      method: "POST",
+      body,
+      auth: false
+    });
     const matches = data.matches ?? [];
     if (!matches.length) {
       setAiMatchMessage("No cats matched your preferences. Try changing the filters.");
@@ -695,11 +750,15 @@ async function findMatches(e) {
 
 function openCatFromMatch(e) {
   const card = e.target.closest(".card");
-  if (card) openCat(card.dataset.id, { reset: true });
+  if (card) openCat(card.dataset.id, {
+    reset: true
+  });
 }
 
 async function openCat(id, options = {}) {
-  const { reset = false, push = true, popHistory = false } = options;
+  const {
+    reset = false, push = true, popHistory = false
+  } = options;
   const previousId = currentCatId;
   if (reset) {
     catHistory = [];
@@ -764,7 +823,10 @@ async function openCat(id, options = {}) {
       backBtn.onclick = () => {
         const prev = catHistory.length ? catHistory[catHistory.length - 1] : null;
         if (prev) {
-          openCat(prev, { push: false, popHistory: true });
+          openCat(prev, {
+            push: false,
+            popHistory: true
+          });
         } else if (catDialogOriginBreederId) {
           const breederId = catDialogOriginBreederId;
           const breederDialog = $("breeder-dialog");
@@ -848,7 +910,10 @@ async function loadBreederPedigreesCached(breederId, maxDepth = null) {
 
 function searchTreeNode(node, targetId, parent) {
   if (!node) return null;
-  if (node.id === targetId) return { parent, siblings: parent ? (parent.children || []) : [] };
+  if (node.id === targetId) return {
+    parent,
+    siblings: parent ? (parent.children || []) : []
+  };
   for (const child of node.children || []) {
     const found = searchTreeNode(child, targetId, node);
     if (found) return found;
@@ -947,10 +1012,15 @@ async function handleParentSubmit(e) {
   };
   setBusy(form, true);
   try {
-    await request(`/cats/${catId}${SLASH}`, { method: "PATCH", body });
+    await request(`/cats/${catId}${SLASH}`, {
+      method: "PATCH",
+      body
+    });
     allCatsCache = null;
     breederPedigreesCache.clear();
-    await openCat(catId, { push: false });
+    await openCat(catId, {
+      push: false
+    });
     const details = $("cat-details");
     const note = document.createElement("p");
     note.className = "message";
@@ -978,9 +1048,9 @@ function statusOptionsHtml(selected) {
 }
 
 function optionsHtml(items, valueOf, labelOf, selected, placeholder) {
-  const head = placeholder != null
-    ? `<option value="">${escapeHtml(placeholder)}</option>`
-    : "";
+  const head = placeholder != null ?
+    `<option value="">${escapeHtml(placeholder)}</option>` :
+    "";
   return head + items.map((item) => {
     const value = valueOf(item);
     const selectedAttr = String(value) === String(selected ?? "") ? " selected" : "";
@@ -995,7 +1065,12 @@ function todayIso() {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-function catFieldsHtml(cat, { selectBreeder, breeds, breeders, cats }) {
+function catFieldsHtml(cat, {
+  selectBreeder,
+  breeds,
+  breeders,
+  cats
+}) {
   const selectedBreed = cat?.breed?.id ?? "";
   const selectedMother = cat?.mother?.id ?? "";
   const selectedFather = cat?.father?.id ?? "";
@@ -1004,14 +1079,14 @@ function catFieldsHtml(cat, { selectBreeder, breeds, breeders, cats }) {
   const mothers = cats.filter((c) => c.sex === "female" && (!cat || c.id !== cat.id));
   const fathers = cats.filter((c) => c.sex === "male" && (!cat || c.id !== cat.id));
 
-  const breederField = selectBreeder
-    ? `<label class="field">Breeder *
+  const breederField = selectBreeder ?
+    `<label class="field">Breeder *
         <select name="breeder_id">
           ${optionsHtml(breeders, (b) => b.id, (b) => b.name, selectedBreeder, "Choose a breeder")}
         </select>
         <small class="error" data-error-for="breeder_id"></small>
-      </label>`
-    : "";
+      </label>` :
+    "";
 
   return `
     ${breederField}
@@ -1124,21 +1199,29 @@ function invalidateCatCaches() {
   breederPedigreesCache.clear();
 }
 
-async function refreshAfterCatChange(catId, { deleted = false, notice = "" } = {}) {
+async function refreshAfterCatChange(catId, {
+  deleted = false,
+  notice = ""
+} = {}) {
   invalidateCatCaches();
 
   if (!$("view-my-cats").hidden) await loadMyCats(notice);
   if (!$("view-cats").hidden) await loadCats(catsPage);
   else catsLoaded = false;
   if (!deleted && $("cat-dialog").open && String(currentCatId) === String(catId)) {
-    await openCat(catId, { push: false });
+    await openCat(catId, {
+      push: false
+    });
   }
   if ($("breeder-dialog").open && currentBreederId) {
     await openBreeder(currentBreederId);
   }
 }
 
-async function openCatForm(catId = null, { own = false, status } = {}) {
+async function openCatForm(catId = null, {
+  own = false,
+  status
+} = {}) {
   const me = await loadMe();
   if (!me || (own ? !me.breeder_id : !me.is_staff)) return;
   const selectBreeder = !own;
@@ -1220,8 +1303,12 @@ async function handleCatFormSubmit(e) {
     const savedId = catId ? Number(catId) : data.id;
     $("cat-form-dialog").close();
     const notice = catId ? "Cat saved." : "Cat added.";
-    if ($("profile-dialog").open) await openProfile({ notice });
-    await refreshAfterCatChange(savedId, { notice });
+    if ($("profile-dialog").open) await openProfile({
+      notice
+    });
+    await refreshAfterCatChange(savedId, {
+      notice
+    });
   } catch (err) {
     if (err.status === 403) {
       form.querySelector(".form-error").textContent = "You don't have permission to change this cat.";
@@ -1236,11 +1323,16 @@ async function handleCatFormSubmit(e) {
 async function deleteCat(catId, name = "this cat") {
   if (!confirm(`Delete "${name}"? The cat will be removed from the catalogue and from family trees.`)) return;
   try {
-    await request(`/cats/${catId}${SLASH}`, { method: "DELETE" });
+    await request(`/cats/${catId}${SLASH}`, {
+      method: "DELETE"
+    });
     if ($("cat-dialog").open && String(currentCatId) === String(catId)) {
       $("cat-dialog").close();
     }
-    await refreshAfterCatChange(Number(catId), { deleted: true, notice: `"${name}" was deleted.` });
+    await refreshAfterCatChange(Number(catId), {
+      deleted: true,
+      notice: `"${name}" was deleted.`
+    });
   } catch (err) {
     alert(`Could not delete the cat: ${formatErrors(err)}`);
   }
@@ -1257,13 +1349,21 @@ async function changeCatStatus(select) {
 
   if (next !== "not_for_sale" && cat.price == null) {
     select.value = previous;
-    openCatForm(catId, { own: true, status: next });
+    openCatForm(catId, {
+      own: true,
+      status: next
+    });
     return;
   }
 
   select.disabled = true;
   try {
-    await request(`/cats/${catId}${SLASH}`, { method: "PATCH", body: { status: next } });
+    await request(`/cats/${catId}${SLASH}`, {
+      method: "PATCH",
+      body: {
+        status: next
+      }
+    });
     await refreshAfterCatChange(Number(catId), {
       notice: `"${cat.name}" is now ${STATUS_LABELS[next] ?? next}.`,
     });
@@ -1307,12 +1407,12 @@ async function openBreeder(id) {
     const b = await api(`/breeders/${id}${SLASH}`);
     if (currentBreederId !== id) return;
     currentBreederData = b;
-    const phone = b.phone
-      ? `<p>Phone: <a href="tel:${escapeHtml(b.phone)}">${escapeHtml(b.phone)}</a></p>`
-      : "";
-    const email = b.email
-      ? `<p>Email: <a href="mailto:${escapeHtml(b.email)}">${escapeHtml(b.email)}</a></p>`
-      : "";
+    const phone = b.phone ?
+      `<p>Phone: <a href="tel:${escapeHtml(b.phone)}">${escapeHtml(b.phone)}</a></p>` :
+      "";
+    const email = b.email ?
+      `<p>Email: <a href="mailto:${escapeHtml(b.email)}">${escapeHtml(b.email)}</a></p>` :
+      "";
 
     const staff = Boolean(tokens.access && (await loadMe())?.is_staff);
     if (currentBreederId !== id) return;
@@ -1454,7 +1554,10 @@ function groupChildrenByFather(children) {
   const groups = new Map();
   for (const child of children || []) {
     const key = child.father ? child.father.id : null;
-    if (!groups.has(key)) groups.set(key, { father: child.father || null, children: [] });
+    if (!groups.has(key)) groups.set(key, {
+      father: child.father || null,
+      children: []
+    });
     groups.get(key).children.push(child);
   }
   return [...groups.values()];
@@ -1500,12 +1603,12 @@ function familyTreeHtml(node, isChild = false, breederId = null) {
   // а як корінь дерева — ще й відомих зовнішніх батьків.
   if (!groups.length) {
     if (!isChild && (node.mother || node.father)) {
-      const motherCard = node.mother
-        ? treeCardHtml(node.mother, "mother-card", isExternalCat(node.mother, breederId))
-        : `<div class="mother-unknown">Mother: Unknown</div>`;
-      const fatherCard = node.father
-        ? treeCardHtml(node.father, "father-card", isExternalCat(node.father, breederId))
-        : `<div class="father-unknown">Father: Unknown</div>`;
+      const motherCard = node.mother ?
+        treeCardHtml(node.mother, "mother-card", isExternalCat(node.mother, breederId)) :
+        `<div class="mother-unknown">Mother: Unknown</div>`;
+      const fatherCard = node.father ?
+        treeCardHtml(node.father, "father-card", isExternalCat(node.father, breederId)) :
+        `<div class="father-unknown">Father: Unknown</div>`;
       return `
         <li class="family-unit">
           <div class="parents-row">
@@ -1530,13 +1633,13 @@ function familyTreeHtml(node, isChild = false, breederId = null) {
 
   return groups.map((group) => {
     const fatherSource = !nodeIsMother ? node : (group.father || null);
-    const fatherCard = fatherSource
-      ? treeCardHtml(fatherSource, "father-card", isExternalCat(fatherSource, breederId))
-      : `<div class="father-unknown">Father: Unknown</div>`;
+    const fatherCard = fatherSource ?
+      treeCardHtml(fatherSource, "father-card", isExternalCat(fatherSource, breederId)) :
+      `<div class="father-unknown">Father: Unknown</div>`;
     const motherSource = nodeIsMother ? node : commonMother(group.children);
-    const motherCard = motherSource
-      ? treeCardHtml(motherSource, "mother-card", isExternalCat(motherSource, breederId))
-      : `<div class="mother-unknown">Mother: Unknown</div>`;
+    const motherCard = motherSource ?
+      treeCardHtml(motherSource, "mother-card", isExternalCat(motherSource, breederId)) :
+      `<div class="mother-unknown">Mother: Unknown</div>`;
     return `
       <li class="family-unit">
         <div class="parents-row">
@@ -1622,9 +1725,13 @@ async function logout() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(access ? { Authorization: `Bearer ${access}` } : {}),
+        ...(access ? {
+          Authorization: `Bearer ${access}`
+        } : {}),
       },
-      body: JSON.stringify({ refresh }),
+      body: JSON.stringify({
+        refresh
+      }),
     });
   } catch (e) {
     // помилка сервера не заважає виходу на клієнті
@@ -1677,7 +1784,12 @@ function showServerErrors(form, err) {
   }
 
   // Сервер інколи називає поле без суфікса _id (mother, father, breed...)
-  const fieldAliases = { mother: "mother_id", father: "father_id", breed: "breed_id", breeder: "breeder_id" };
+  const fieldAliases = {
+    mother: "mother_id",
+    father: "father_id",
+    breed: "breed_id",
+    breeder: "breeder_id"
+  };
 
   let shownAny = false;
   if (data && typeof data === "object") {
@@ -1732,7 +1844,10 @@ function setBusy(form, busy) {
 async function doLogin(username, password) {
   const data = await request(AUTH_PATHS.login, {
     method: "POST",
-    body: { username, password },
+    body: {
+      username,
+      password
+    },
     auth: false,
     base: AUTH_URL,
   });
@@ -1775,11 +1890,22 @@ function runPendingAction() {
 
 // ---------- Профіль ----------
 
-const ROLE_LABELS = { user: "User", breeder: "Breeder" };
-const APPLICATION_LABELS = { pending: "Under review", approved: "Approved", rejected: "Rejected" };
+const ROLE_LABELS = {
+  user: "User",
+  breeder: "Breeder"
+};
+const APPLICATION_LABELS = {
+  pending: "Under review",
+  approved: "Approved",
+  rejected: "Rejected"
+};
 
 // Дані, показані зараз у вікні профілю (потрібні для форми редагування)
-let profileState = { me: null, breeder: null, applications: [] };
+let profileState = {
+  me: null,
+  breeder: null,
+  applications: []
+};
 
 function formatDate(value) {
   return value ? new Date(value).toLocaleDateString("en-US") : "";
@@ -1840,13 +1966,17 @@ async function loadMyCats(notice = "") {
   }
 }
 
-$("add-my-cat").addEventListener("click", () => openCatForm(null, { own: true }));
+$("add-my-cat").addEventListener("click", () => openCatForm(null, {
+  own: true
+}));
 $("my-cats-list").addEventListener("click", (e) => {
   const button = e.target.closest("[data-cat-action]");
   if (!button) return;
   const cat = myCats.find((c) => String(c.id) === button.dataset.catId);
   if (!cat) return;
-  if (button.dataset.catAction === "edit") openCatForm(cat.id, { own: true });
+  if (button.dataset.catAction === "edit") openCatForm(cat.id, {
+    own: true
+  });
   else deleteCat(cat.id, cat.name);
 });
 $("my-cats-list").addEventListener("change", (e) => {
@@ -1900,16 +2030,16 @@ function applicationBlockHtml(apps) {
   }
 
   const older = apps.slice(1);
-  const history = older.length
-    ? `<h4>Earlier applications</h4>
+  const history = older.length ?
+    `<h4>Earlier applications</h4>
        <ul class="app-history">${older.map((a) => `
          <li>
            <span class="status ${escapeHtml(a.status)}">${escapeHtml(APPLICATION_LABELS[a.status] ?? a.status)}</span>
            ${escapeHtml(a.name)}, ${escapeHtml(formatDate(a.created_at))}
            ${a.admin_comment ? `<p class="message">${escapeHtml(a.admin_comment)}</p>` : ""}
          </li>`).join("")}
-       </ul>`
-    : "";
+       </ul>` :
+    "";
 
   return `<section class="section-title">Breeder status</section>${body}${history}`;
 }
@@ -1954,12 +2084,19 @@ async function openProfile(options = {}) {
     dialog.showModal();
   }
   try {
-    const u = await request("/users/me/", { base: AUTH_URL });
+    const u = await request("/users/me/", {
+      base: AUTH_URL
+    });
     meCache = u; // свіжі дані: роль і breeder_id могли змінитися після схвалення заявки
     if (u.username) localStorage.setItem(USERNAME_KEY, u.username);
     renderAuth();
 
-    const state = { me: u, breeder: null, applications: [], error: "" };
+    const state = {
+      me: u,
+      breeder: null,
+      applications: [],
+      error: ""
+    };
     try {
       if (u.breeder_id) state.breeder = await api(`/breeders/me${SLASH}`);
       else state.applications = await api(`/breeder-applications/me${SLASH}`);
@@ -2011,7 +2148,10 @@ $("profile-details").addEventListener("click", (e) => {
 
 function breederFieldsHtml() {
   const countries = COUNTRY_CODES
-    .map((code) => ({ code, name: countryLabel(code) }))
+    .map((code) => ({
+      code,
+      name: countryLabel(code)
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const options = `<option value="">Choose the country</option>` +
     countries.map((c) => `<option value="${c.code}">${escapeHtml(c.name)}</option>`).join("");
@@ -2066,7 +2206,10 @@ function breederBody(v) {
 }
 
 // Спільна логіка для форми заявки й форми редагування профілю
-function setupBreederForm(formId, { send, onDone }) {
+function setupBreederForm(formId, {
+  send,
+  onDone
+}) {
   const form = $(formId);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2097,20 +2240,29 @@ function setupBreederForm(formId, { send, onDone }) {
 
 function initBreederForms() {
   const html = breederFieldsHtml();
-  document.querySelectorAll("[data-breeder-fields]").forEach((el) => { el.innerHTML = html; });
+  document.querySelectorAll("[data-breeder-fields]").forEach((el) => {
+    el.innerHTML = html;
+  });
 
   setupBreederForm("apply-form", {
-    send: (body) => request(`/breeder-applications${SLASH}`, { method: "POST", body }),
+    send: (body) => request(`/breeder-applications${SLASH}`, {
+      method: "POST",
+      body
+    }),
     onDone: () => {
       $("apply-dialog").close();
-      openProfile({ notice: "Application sent. You will see the decision here." });
+      openProfile({
+        notice: "Application sent. You will see the decision here."
+      });
     },
   });
 
   setupBreederForm("breeder-edit-form", {
     send: (body) => request(
-      breederEditTargetId ? `/breeders/${breederEditTargetId}${SLASH}` : `/breeders/me${SLASH}`,
-      { method: "PATCH", body }),
+      breederEditTargetId ? `/breeders/${breederEditTargetId}${SLASH}` : `/breeders/me${SLASH}`, {
+        method: "PATCH",
+        body
+      }),
     onDone: () => {
       $("breeder-edit-dialog").close();
       breederPedigreesCache.clear();
@@ -2122,20 +2274,27 @@ function initBreederForms() {
         openBreeder(id);
         return;
       }
-      openProfile({ notice: "Changes saved." });
+      openProfile({
+        notice: "Changes saved."
+      });
     },
   });
 }
 
 async function openApplyDialog() {
   const me = await loadMe();
-  if (me && me.breeder_id) { openProfile(); return; }
+  if (me && me.breeder_id) {
+    openProfile();
+    return;
+  }
 
   // Якщо заявка вже на розгляді, нову подати не можна: показуємо статус
   try {
     const apps = await api(`/breeder-applications/me${SLASH}`);
     if (apps[0] && apps[0].status === "pending") {
-      openProfile({ notice: "You already have an application under review." });
+      openProfile({
+        notice: "You already have an application under review."
+      });
       return;
     }
   } catch (err) {
@@ -2170,20 +2329,25 @@ $("breeder-details").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-breeder-admin]");
   if (!btn || !currentBreederData) return;
   const b = currentBreederData;
-  if (btn.dataset.breederAdmin === "edit") { openBreederEdit(b); return; }
+  if (btn.dataset.breederAdmin === "edit") {
+    openBreederEdit(b);
+    return;
+  }
   if (!confirm(`Delete breeder "${b.name}"? This cannot be undone.`)) return;
   const errorEl = $("breeder-admin-error");
   btn.disabled = true;
   try {
-    await request(`/breeders/${b.id}${SLASH}`, { method: "DELETE" });
+    await request(`/breeders/${b.id}${SLASH}`, {
+      method: "DELETE"
+    });
     $("breeder-dialog").close();
     breederPedigreesCache.clear();
     loadBreeders();
     loadBreederFilters();
   } catch (err) {
-    errorEl.textContent = err.status === 409
-      ? "Cannot delete: this breeder still has cats. Remove or reassign them first."
-      : formatErrors(err);
+    errorEl.textContent = err.status === 409 ?
+      "Cannot delete: this breeder still has cats. Remove or reassign them first." :
+      formatErrors(err);
     btn.disabled = false;
   }
 });
@@ -2223,9 +2387,17 @@ async function breedsChanged(notice) {
 $("breed-add-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = e.target.elements.name.value.trim();
-  if (!name) { $("breeds-message").textContent = "Enter a breed name."; return; }
+  if (!name) {
+    $("breeds-message").textContent = "Enter a breed name.";
+    return;
+  }
   try {
-    await request(`/breeds${SLASH}`, { method: "POST", body: { name } });
+    await request(`/breeds${SLASH}`, {
+      method: "POST",
+      body: {
+        name
+      }
+    });
     e.target.reset();
     await breedsChanged("Breed added.");
   } catch (err) {
@@ -2241,18 +2413,28 @@ $("breeds-list").addEventListener("click", async (e) => {
   const name = row.querySelector("input").value.trim();
   try {
     if (btn.dataset.breedAction === "save") {
-      if (!name) { $("breeds-message").textContent = "Breed name cannot be empty."; return; }
-      await request(`/breeds/${id}${SLASH}`, { method: "PATCH", body: { name } });
+      if (!name) {
+        $("breeds-message").textContent = "Breed name cannot be empty.";
+        return;
+      }
+      await request(`/breeds/${id}${SLASH}`, {
+        method: "PATCH",
+        body: {
+          name
+        }
+      });
       await breedsChanged("Breed renamed.");
     } else {
       if (!confirm("Delete this breed?")) return;
-      await request(`/breeds/${id}${SLASH}`, { method: "DELETE" });
+      await request(`/breeds/${id}${SLASH}`, {
+        method: "DELETE"
+      });
       await breedsChanged("Breed deleted.");
     }
   } catch (err) {
-    $("breeds-message").textContent = err.status === 409
-      ? (btn.dataset.breedAction === "delete" ? "Cannot delete: cats of this breed exist." : "A breed with this name already exists.")
-      : formatErrors(err);
+    $("breeds-message").textContent = err.status === 409 ?
+      (btn.dataset.breedAction === "delete" ? "Cannot delete: cats of this breed exist." : "A breed with this name already exists.") :
+      formatErrors(err);
   }
 });
 
@@ -2282,7 +2464,9 @@ async function updateRoleUI() {
   const isStaff = Boolean(tokens.access && me?.is_staff);
   $("my-cats-tab").hidden = !isBreeder;
   if (!isBreeder && !$("view-my-cats").hidden) showView("home");
-  document.querySelectorAll("[data-apply]").forEach((el) => { el.hidden = isBreeder; });
+  document.querySelectorAll("[data-apply]").forEach((el) => {
+    el.hidden = isBreeder;
+  });
   $("review-btn").hidden = !isStaff;
   $("breeds-btn").hidden = !isStaff;
   if (isStaff) refreshPendingCount();
@@ -2343,26 +2527,34 @@ $("review-list").addEventListener("click", async (e) => {
   if (action === "approve" && !confirm("Approve this application? A breeder profile will be created for the applicant.")) return;
 
   const buttons = card.querySelectorAll("button");
-  buttons.forEach((b) => { b.disabled = true; });
+  buttons.forEach((b) => {
+    b.disabled = true;
+  });
   try {
-    const body = action === "reject"
-      ? { admin_comment: card.querySelector("textarea").value.trim() }
-      : undefined;
-    await request(`/breeder-applications/${card.dataset.id}/${action}${SLASH}`, { method: "POST", body });
+    const body = action === "reject" ? {
+        admin_comment: card.querySelector("textarea").value.trim()
+      } :
+      undefined;
+    await request(`/breeder-applications/${card.dataset.id}/${action}${SLASH}`, {
+      method: "POST",
+      body
+    });
     breederPedigreesCache.clear();
     if (action === "approve") loadBreederFilters(); // новий заводчик з'явиться у фільтрах
-    loadPendingApplications(action === "approve"
-      ? "Application approved. The breeder profile was created."
-      : "Application rejected.");
+    loadPendingApplications(action === "approve" ?
+      "Application approved. The breeder profile was created." :
+      "Application rejected.");
   } catch (err) {
     if (err.status === 409) {
       // заявку вже опрацьовано (наприклад, іншим адміном): оновлюємо список
       loadPendingApplications(err.message);
     } else {
-      errorEl.textContent = err instanceof TypeError
-        ? "Could not connect to the server."
-        : formatErrors(err);
-      buttons.forEach((b) => { b.disabled = false; });
+      errorEl.textContent = err instanceof TypeError ?
+        "Could not connect to the server." :
+        formatErrors(err);
+      buttons.forEach((b) => {
+        b.disabled = false;
+      });
     }
   }
 });
@@ -2427,7 +2619,10 @@ $("verify-form").addEventListener("submit", async (e) => {
   try {
     await request(AUTH_PATHS.verify, {
       method: "POST",
-      body: { email: pendingSignup.email, code },
+      body: {
+        email: pendingSignup.email,
+        code
+      },
       auth: false,
       base: AUTH_URL,
     });
@@ -2455,7 +2650,9 @@ $("resend-code").addEventListener("click", async () => {
   try {
     await request(AUTH_PATHS.resend, {
       method: "POST",
-      body: { email: pendingSignup.email },
+      body: {
+        email: pendingSignup.email
+      },
       auth: false,
       base: AUTH_URL,
     });
@@ -2497,9 +2694,18 @@ $("register-form").addEventListener("submit", async (e) => {
 
   setBusy(form, true);
   try {
-    await request(AUTH_PATHS.register, { method: "POST", body, auth: false, base: AUTH_URL });
+    await request(AUTH_PATHS.register, {
+      method: "POST",
+      body,
+      auth: false,
+      base: AUTH_URL
+    });
     // Акаунт ще неактивний: спершу підтверджуємо пошту кодом
-    pendingSignup = { username: body.username, password: body.password, email: body.email };
+    pendingSignup = {
+      username: body.username,
+      password: body.password,
+      email: body.email
+    };
     form.reset();
     $("register-dialog").close();
     openVerifyDialog();
@@ -2517,8 +2723,14 @@ $("login-form").addEventListener("submit", async (e) => {
 
   const v = Object.fromEntries(new FormData(form).entries());
   let hasError = false;
-  if (!v.username.trim()) { showFieldError(form, "username", "Enter a username."); hasError = true; }
-  if (!v.password) { showFieldError(form, "password", "Enter a password."); hasError = true; }
+  if (!v.username.trim()) {
+    showFieldError(form, "username", "Enter a username.");
+    hasError = true;
+  }
+  if (!v.password) {
+    showFieldError(form, "password", "Enter a password.");
+    hasError = true;
+  }
   if (hasError) return;
 
   setBusy(form, true);
@@ -2545,7 +2757,9 @@ $("open-login").addEventListener("click", () => {
   else openLoginDialog();
 });
 // Закрили вікно логіну вручну — повертатися нікуди
-$("login-dialog").addEventListener("close", () => { pendingAction = null; });
+$("login-dialog").addEventListener("close", () => {
+  pendingAction = null;
+});
 $("open-register").addEventListener("click", openRegisterDialog);
 // Registered / logged-in: відкриваємо форму заявки; гість спершу реєструється
 document.querySelectorAll("[data-apply]").forEach((btn) => {
@@ -2590,11 +2804,16 @@ function showView(view) {
     sec.hidden = sec.id !== `view-${view}`;
   });
   const pagePromise = PAGE_ENDPOINTS[view] ? loadPage(view) : Promise.resolve();
-  if (view === "cats" && !catsLoaded) { catsLoaded = true; loadCats(catsPage); }
+  if (view === "cats" && !catsLoaded) {
+    catsLoaded = true;
+    loadCats(catsPage);
+  }
   if (view === "my-cats") loadMyCats();
   if (view === "favourites") loadFavourites();
   if (view === "breeders") loadBreeders();
-  window.scrollTo({ top: 0 });
+  window.scrollTo({
+    top: 0
+  });
   return pagePromise;
 }
 
@@ -2610,8 +2829,13 @@ $("go-ai-match").addEventListener("click", async () => {
   await showView("buyers");
   const title = $("ai-match-title");
   if (!title) return;
-  title.scrollIntoView({ behavior: "smooth", block: "start" });
-  $("ai-match-form")?.querySelector("textarea")?.focus({ preventScroll: true });
+  title.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+  $("ai-match-form")?.querySelector("textarea")?.focus({
+    preventScroll: true
+  });
 });
 
 // Cat fact: manual refresh, automatic refresh every 5 minutes,
@@ -2664,7 +2888,9 @@ $("ai-match-results").addEventListener("keydown", (e) => {
 
 $("cats").addEventListener("click", (e) => {
   const card = e.target.closest(".card");
-  if (card) openCat(card.dataset.id, { reset: true });
+  if (card) openCat(card.dataset.id, {
+    reset: true
+  });
 });
 $("cats").addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
@@ -2690,7 +2916,9 @@ function openCatFromBreeder(e) {
   if (!card) return;
   // Залишаємо дерево заводчика відкритим під карткою кота, щоб зберегти прокрутку.
   catDialogOriginBreederId = currentBreederId;
-  openCat(card.dataset.catId, { reset: true });
+  openCat(card.dataset.catId, {
+    reset: true
+  });
   catDialogOriginBreederId = currentBreederId;
 }
 $("breeder-details").addEventListener("click", openCatFromBreeder);
@@ -2715,7 +2943,11 @@ $("cat-details").addEventListener("click", (e) => {
 });
 
 $("dialog-close").addEventListener("click", () => $("cat-dialog").close());
-$("cat-dialog").addEventListener("close", () => { catHistory = []; currentCatId = null; catDialogOriginBreederId = null; });
+$("cat-dialog").addEventListener("close", () => {
+  catHistory = [];
+  currentCatId = null;
+  catDialogOriginBreederId = null;
+});
 $("breeder-dialog-close").addEventListener("click", () => $("breeder-dialog").close());
 
 // ---------- Події улюблених ----------
@@ -2736,12 +2968,16 @@ document.addEventListener("keydown", (e) => {
 // Клік по картці на сторінці «Favourites» відкриває кота
 $("favourites-list").addEventListener("click", (e) => {
   const card = e.target.closest(".card");
-  if (card) openCat(card.dataset.id, { reset: true });
+  if (card) openCat(card.dataset.id, {
+    reset: true
+  });
 });
 $("favourites-list").addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     const card = e.target.closest(".card");
-    if (card) openCat(card.dataset.id, { reset: true });
+    if (card) openCat(card.dataset.id, {
+      reset: true
+    });
   }
 });
 

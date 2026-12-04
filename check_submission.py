@@ -63,7 +63,7 @@ def check_prerequisites() -> bool:
 
 def run_command(title: str, cmd: list[str]) -> bool:
     print(f"\n{CYAN}{BOLD}▶ {title}...{RESET}")
-    result = subprocess.run(cmd, text=True)
+    result = subprocess.run(cmd, check=False, text=True)
     if result.returncode == 0:
         print(f"{GREEN}✓ {title} passed.{RESET}")
         return True
@@ -120,7 +120,7 @@ def process_static_file(file_path: Path, beautifier, opts, format_mode: bool) ->
                 print(f"  {RED}[UNFORMATTED]{RESET} {file_path}")
                 return False
         return True
-    except Exception as e:
+    except (OSError, UnicodeError) as e:
         print(f"  {RED}[ERROR] {file_path}: {e}{RESET}")
         return False
 
