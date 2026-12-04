@@ -227,15 +227,18 @@ function refreshFavButtons() {
 }
 
 let toastTimer = null;
-function showToast(text) {
+function showToast(text, sourceEl) {
   let el = $("toast");
   if (!el) {
     el = document.createElement("div");
     el.id = "toast";
     el.className = "toast";
     el.setAttribute("role", "status");
-    document.body.appendChild(el);
   }
+  // Модальні вікна лежать у «top layer», тому тост кладемо всередину того,
+  // в якому клікнули серце (або в body, якщо клік був на сторінці)
+  const host = sourceEl?.closest("dialog") || document.body;
+  if (el.parentElement !== host) host.appendChild(el);
   el.textContent = text;
   el.classList.add("show");
   clearTimeout(toastTimer);
@@ -266,10 +269,13 @@ async function syncFavourites() {
   }
 }
 
-async function toggleFavourite(rawId) {
+async function toggleFavourite(rawId, sourceEl) {
   const id = Number(rawId);
-  if (!tokens.access || favBusy.has(id)) return;
-  favBusy.add(id);
+  if (!tokens.access) {
+    showToast("To like a cat, please register or log in.", sourceEl);
+    return;
+  }
+  if (favBusy.has(id)) return;
   const wasFav = favIds.has(id);
   if (wasFav) favIds.delete(id); else favIds.add(id);
   refreshFavButtons();
@@ -2721,7 +2727,7 @@ document.addEventListener("click", (e) => {
   if (!btn) return;
   e.stopPropagation();
   e.preventDefault();
-  toggleFavourite(btn.dataset.favId);
+  toggleFavourite(btn.dataset.favId, btn);
 }, true);
 document.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.closest(".fav-btn")) e.stopPropagation();

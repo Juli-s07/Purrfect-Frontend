@@ -543,7 +543,7 @@ dialog .card img { height: 140px; }
 
 /* Видимі лише авторизованим: body.is-auth виставляє JS */
 .fav-btn {
-  display: none; align-items: center; justify-content: center; gap: .4rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
   width: 2.2rem; height: 2.2rem; padding: 0;
   border: 0; border-radius: 999px;
   background: rgba(255, 255, 255, .94); color: var(--muted);
